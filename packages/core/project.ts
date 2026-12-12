@@ -72,7 +72,7 @@ function keys(value: unknown, fields: string[], context: string) {
 
 // Structural errors are always fatal. Keep broken links intact for inspection
 // and explicit repair, even when the corresponding widget no longer exists.
-export function readProject(dir: string): Project {
+export function readProject(dir: string, draft?: { file: string; xml: string }): Project {
   const root = realpathSync(dir);
   const current = lstatSync(join(root, "cuteforms.json"), { throwIfNoEntry: false });
   const legacy = lstatSync(join(root, "qtforms.json"), { throwIfNoEntry: false });
@@ -103,7 +103,7 @@ export function readProject(dir: string): Project {
     }
   }
 
-  const widgets = parseUi(readFileSync(ui, "utf8"));
+  const widgets = parseUi(draft?.file === ui ? draft.xml : readFileSync(ui, "utf8"));
   check(widgets[0]?.className === "QWidget", "Expected a QWidget root");
   for (const { name } of widgets)
     check(/^[A-Za-z_]\w*$/.test(name) && name !== "__proto__", "Invalid widget name " + name);

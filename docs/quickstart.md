@@ -17,6 +17,8 @@ Alternatively use **CuteForms: Create Project** in a trusted VS Code window. Cho
 
 Open **forms/Main.ui**. If VS Code shows XML, use **Reopen Editor With → CuteForms Designer**. Drag a LineEdit, PushButton and TextEdit from the toolbox onto separate rows. Change their objectName fields to `input`, `readFile` and `output` respectively. Press Enter after each edit. Set the button text to **Read file**. Drag the lower-right handle to resize the output. Save.
 
+The designer updates `src/generated/Main.generated.ts` from the open form as you edit. For example, drop a Label and `await form.label1.setText("Ready")` is available inside an async function immediately. You don't need to save or create a callback for the label.
+
 ## 3. Double-click and run
 
 Double-click the button. The editor opens the generated function in **src/Main.ts** with the cursor inside its body. Insert these lines there.

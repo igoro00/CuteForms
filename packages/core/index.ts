@@ -20,6 +20,13 @@ export function inspectProject(root: string) {
   return inspect(readProject(root));
 }
 
+// A designer draft can be ahead of the .ui on disk. Its typed form is useful
+// even while a callback is incomplete or an event needs repair.
+export function syncFormTypes(root: string, file: string, xml?: string): void {
+  const project = readProject(root, xml === undefined ? undefined : { file, xml });
+  if (project.ui === file) adapter.generateFormTypes(project);
+}
+
 export function ensureHandler(root: string, widget: string, signal?: string, restore = false) {
   const { project, issues } = inspectProject(root);
   const target = project.widgets.find(w => w.name === widget);

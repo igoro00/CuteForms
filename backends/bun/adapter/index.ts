@@ -21,7 +21,7 @@ function read(path: string) {
   return readFileSync(path, "utf8");
 }
 
-function generated(project: Project): Edit[] {
+function generated(project: Project, typesOnly = false): Edit[] {
   const controls = project.widgets.filter(w => registry[w.className]).map(w => {
     const keys = registry[w.className].properties.flatMap(p => {
       const suffix = p[0].toUpperCase() + p.slice(1);
@@ -37,16 +37,19 @@ export const form = {
 ${controls.join("\n")}
 } as const;
 `;
-  const routes = project.bindings.map(({ widget, signal, handler }) =>
-    "  { ..." + JSON.stringify({ widget, signal, handler }) +
-    ", invoke: handlers[" + JSON.stringify(handler.slice(5)) + "] },");
-  const dispatch = marker + `import * as handlers from "../Main";
+  const files: Record<string, string> = { "runtime.ts": sdk, "Main.generated.ts": form };
+  if (!typesOnly) {
+    const routes = project.bindings.map(({ widget, signal, handler }) =>
+      "  { ..." + JSON.stringify({ widget, signal, handler }) +
+      ", invoke: handlers[" + JSON.stringify(handler.slice(5)) + "] },");
+    files["registry.ts"] = marker + `import * as handlers from "../Main";
 export const routes = [
 ${routes.join("\n")}
 ] as const;
 `;
+  }
   const dir = join(project.root, "src", "generated");
-  return Object.entries({ "runtime.ts": sdk, "Main.generated.ts": form, "registry.ts": dispatch })
+  return Object.entries(files)
     .map(([name, after]) => {
       const path = join(dir, name);
       const before = existsSync(path) ? read(path) : null;
@@ -91,6 +94,7 @@ export interface LanguageAdapter {
   id: string;
   handlerIssues(project: Project): BindingIssue[];
   renameReferences(project: Project, oldName: string, newName: string): Edit & { count: number };
+  generateFormTypes(project: Project): void;
   generate(project: Project, additionalEdits?: Edit[]): void;
   ensureHandler(project: Project, widget: string, signal: string, issues: BindingIssue[], restore: boolean): HandlerLocation;
 }
@@ -104,6 +108,9 @@ export const adapter: LanguageAdapter = {
   renameReferences(project, oldName, newName) {
     const file = join(project.root, "src", "Main.ts");
     return renameReferences(file, read(file), oldName, newName);
+  },
+  generateFormTypes(project) {
+    apply(project, generated(project, true));
   },
   generate(project, additionalEdits = []) {
     apply(project, [...generated(project), ...additionalEdits]);

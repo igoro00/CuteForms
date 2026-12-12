@@ -2,6 +2,15 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Live form types (2026-12-12)
+
+The designer now generates the typed form and its SDK dependency from the current `Main.ui` document, including unsaved edits. It does not create handlers, edit bindings or regenerate dispatch during this sync. Unchanged generated files are not rewritten. Incomplete TypeScript does not block widget generation. Invalid XML leaves the last valid types in place.
+
+- Reproduced on the earlier VSIX: after five toolbox drops `form` was empty before save. The installed editor suite on VS Code 1.100.3 and 1.150.0 now sees all five controls before save or double-click. The actual TypeScript completion provider offered `setText` for `form.label1.` in an already open, unsaved `Main.ts`. Delete, undo, redo and an external rename also updated types.
+- PASS on Arch Linux: `bun run typecheck`, `bun run test` (27 tests, 162 assertions), VSIX packaging, Restricted Mode and `tests/e2e/run.sh` (12.675 s to first callback on VS Code 1.150.0).
+
+[TODO](../TODO.md) tracks form resizing, window properties, callback naming, message boxes and bundling `qtf` with the extension.
+
 ## Event recovery before MVP expansion (2026-12-12)
 
 Priority: a broken event must not disable unrelated work. [Repair instructions](quickstart.md#repair) cover rename, reconnect, restore and disconnect in both the editor and CLI. The tooling contract now reports per-binding issues and distinguishes development runs from strict validation and publication. Manifest, event file and wire formats are unchanged.

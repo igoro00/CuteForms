@@ -2,7 +2,7 @@ import { test, afterEach, expect } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ensureHandler, generate, validate } from "../../../packages/core/index.ts";
+import { ensureHandler, generate, syncFormTypes, validate } from "../../../packages/core/index.ts";
 import { entrySource } from "./index.ts";
 
 const roots: string[] = [];
@@ -75,6 +75,37 @@ test("reopening a bound handler after checkout restores types for the current fo
   expect(read("src/generated/Main.generated.ts")).toContain('["status"]');
   expect(read("src/Main.ts")).toBe(user);
   expect(read("Main.events.json")).toBe(events);
+});
+
+test("draft form types follow the live document independently of unfinished user code", () => {
+  const { root, read, write } = fixture();
+  ensureHandler(root, "btnRun");
+  const ui = join(root, "Main.ui");
+  const facade = "src/generated/Main.generated.ts";
+  const saved = read("Main.ui");
+  const types = read(facade);
+  const events = read("Main.events.json");
+  const routes = read("src/generated/registry.ts");
+  const unfinished = read("src/Main.ts") + "const temporary = (";
+  write("src/Main.ts", unfinished);
+  const draft = saved.replace('name="label"', 'name="status"');
+  syncFormTypes(root, join(root, "Other.ui"), draft);
+  expect(read(facade)).toBe(types);
+  syncFormTypes(root, ui, draft);
+  const live = read(facade);
+  expect(live).toContain('["status"]');
+  expect(live).not.toContain('["label"]');
+  expect(() => syncFormTypes(root, ui, draft.replace("status", "btnRun"))).toThrow(/Duplicate/);
+  expect(read(facade)).toBe(live);
+  expect(read("Main.ui")).toBe(saved);
+  expect(read("Main.events.json")).toBe(events);
+  expect(read("src/Main.ts")).toBe(unfinished);
+  expect(read("src/generated/registry.ts")).toBe(routes);
+  syncFormTypes(root, ui);
+  expect(read(facade)).toBe(types);
+  write(facade, "// handwritten");
+  expect(() => syncFormTypes(root, ui, draft)).toThrow(/unmarked/);
+  expect(read(facade)).toBe("// handwritten");
 });
 
 test("broken or deleted handlers require explicit repair", () => {

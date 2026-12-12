@@ -46,6 +46,9 @@ try{
    assert(x1>x0 && y1>y0);
    await mouse.click(...await point("[name=text]"));
    await page.keyboard.press("Control+a");await page.keyboard.insertText("Hello Qt");await page.keyboard.press("Enter");
+ }else if(process.argv[2]==="deleteLabel"){
+   await mouse.click(...await point("[data-widget=label1]"));
+   await page.keyboard.press("Delete");
  }else if(process.argv[2]==="complex"){
    const [x,y]=await point("[data-widget=run]");
    await mouse.move(x,y);

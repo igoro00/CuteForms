@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { createProject } from "../cli/project.ts";
 import {
-  disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, type BindingIssue,
+  disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, syncFormTypes, type BindingIssue,
 } from "../core/index.ts";
 import { addWidget, deleteWidget, parseUi, registry, updateWidget, type Widget } from "../ui-xml/index.ts";
 
@@ -131,11 +131,22 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   const view = panel.webview;
   const root = projectRoot(doc.fileName);
   let selection: string | undefined;
+  let draftTypes = false;
+  function syncTypes(xml?: string) {
+    if (!root || !workspace.isTrusted) return;
+    const generated = join(root,"src","generated");
+    const dirty = workspace.textDocuments.find(d=>d.isDirty && dirname(d.fileName)===generated);
+    if (dirty) throw Error(`Save or discard changes to ${dirty.fileName} to refresh form types.`);
+    syncFormTypes(root,doc.fileName,xml);
+    draftTypes = xml !== undefined && doc.isDirty;
+  }
   function refresh() {
     let widgets:Widget[] = [], issue = "";
     let problems: BindingIssue[] = [];
     try {
-      widgets = parseUi(doc.getText());
+      const xml = doc.getText();
+      widgets = parseUi(xml);
+      syncTypes(xml);
       if (root && !doc.isDirty) {
         const result = inspectProject(root);
         if (result.project.ui === doc.fileName) problems = result.issues;
@@ -257,7 +268,15 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
       }
     }),
   ];
-  panel.onDidDispose(()=>{listeners.forEach(l=>l.dispose());diagnostics.delete(doc.uri);});
+  panel.onDidDispose(()=>{
+    listeners.forEach(l=>l.dispose());
+    diagnostics.delete(doc.uri);
+    // VS Code can close a discarded draft without another document change.
+    if (draftTypes) {
+      try { syncTypes(); }
+      catch (error) { void window.showErrorMessage(String(error)); }
+    }
+  });
   view.html = page(view,directory);
 }
 

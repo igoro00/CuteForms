@@ -14,6 +14,7 @@ packages/core/index.ts
 - type Project={root:string,name:string,entrypoint:string,ui:string,events:string,widgets:Widget[],bindings:Binding[]} (paths absolute)
 - loadProject(root:string):Project validates except TS handlers, ensures write paths safe including src/Main.ts, src/generated, dist
 - readProject(root:string):Project checks structure and paths but retains broken links. inspectProject(root) returns `{ project, issues, active }`. Each issue identifies the original binding, kind (orphan, signal, missing, signature) and message. Only `active` omits broken links. prepareRun generates the active registry for a development launch.
+- syncFormTypes(root,file,xml?) validates the live XML only for the manifest's form path. Omitting XML restores the disk version. The Bun adapter updates only the typed form and its SDK dependency, independently of callback source and dispatch generation.
 - ensureHandler(root:string,widget:string,signal?:string,restore?:boolean):HandlerLocation resolves signal shorthand/default. Explicit restore requires a missing export and retains the logical handler ID. disconnectHandler removes a single specified binding without touching source.
 - validate(root:string):Project rejects all unresolved issues. Build, publication and explicit generation remain strict.
 - generate(root:string):void calls validate then adapter.generate
