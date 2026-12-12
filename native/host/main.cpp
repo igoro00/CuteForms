@@ -1,26 +1,23 @@
+#include "form.h"
 #include <QApplication>
 #include <QDir>
-#include <QFile>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QPointer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLabel>
-#include <QLineEdit>
 #include <QProcess>
-#include <QPushButton>
-#include <QTextEdit>
 #include <QTimer>
-#include <QUiLoader>
-#include <memory>
 
 using Object = QJsonObject;
-constexpr auto formId = "main-1";
 constexpr int maxFrame = 1024 * 1024;
 
 class Host : public QObject {
     QProcess child;
     QTimer startup;
-    std::unique_ptr<QWidget> form;
+    Form form;
+    QPointer<QDialog> dialog;
     QString uiPath, eventsPath;
     QByteArray buffer;
     bool initialized = false;
@@ -33,7 +30,7 @@ class Host : public QObject {
         if (closing) return;
         closing = true;
         startup.stop();
-        if (form) form->hide();
+        if (form.window()) form.window()->hide();
         child.closeWriteChannel();
         QTimer::singleShot(2000, this, [this] {
             if (child.state() != QProcess::NotRunning) {
@@ -55,34 +52,11 @@ class Host : public QObject {
         }
     }
 
-    bool load() {
-        QFile ui(uiPath), events(eventsPath);
-        QUiLoader loader;
-        loader.clearPluginPaths();
-        if (!ui.open(QIODevice::ReadOnly) || !events.open(QIODevice::ReadOnly))
-            return false;
-        form.reset(loader.load(&ui));
-        const auto bindings = QJsonDocument::fromJson(events.readAll()).object();
-        if (!form || bindings["schemaVersion"] != 1 || !bindings["bindings"].isArray())
-            return false;
-        for (auto item : bindings["bindings"].toArray()) {
-            auto binding = item.toObject();
-            auto button = form->findChild<QPushButton *>(binding["widget"].toString());
-            if (!button || binding["signal"] != "clicked(bool)") return false;
-            connect(button, &QPushButton::clicked, this, [this, binding](bool checked) mutable {
-                binding["formId"] = formId;
-                binding["args"] = QJsonArray{checked};
-                send({{"method", "event.dispatch"}, {"params", binding}});
-            });
-        }
-        return true;
-    }
-
     void request(const Object &rpc) {
         auto method = rpc["method"].toString();
         int id = rpc["id"].toInt();
         if (rpc["jsonrpc"] != "2.0" || method.isEmpty() || id <= lastId ||
-            !rpc["params"].isObject()) {
+            rpc.contains("result") || rpc.contains("error") || !rpc["params"].isObject()) {
             qCritical("Invalid backend request (stdout reserved for protocol)");
             return stop(true);
         }
@@ -105,44 +79,62 @@ class Host : public QObject {
             reply();
             return stop();
         }
+        if (method == "dialog.openFile" || method == "dialog.message") {
+            if (dialog || !form.window() || !p["title"].isString()) return error();
+            auto title = p["title"].toString();
+            if (method == "dialog.openFile") {
+                auto *picker = new QFileDialog(form.window(), title);
+                picker->setFileMode(QFileDialog::ExistingFile);
+                connect(picker, &QDialog::finished, this, [picker, reply](int result) {
+                    if (result == QDialog::Accepted) reply(picker->selectedFiles().value(0));
+                    else reply();
+                });
+                dialog = picker;
+            } else {
+                if (!p["text"].isString()) return error();
+                auto *box = new QMessageBox(form.window());
+                box->setWindowTitle(title);
+                box->setTextFormat(Qt::PlainText);
+                box->setText(p["text"].toString());
+                connect(box, &QDialog::finished, this, [reply] { reply(); });
+                dialog = box;
+            }
+            connect(dialog, &QDialog::finished, this, [this] { dialog.clear(); });
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            return dialog->open();
+        }
+        if (method != "widget.set" && method != "widget.get" &&
+            method != "form.open" && method != "form.close")
+            return error("Unknown method", -32601);
         if (p["formId"] != formId) return error();
         if (method == "form.open") {
-            if (form) return error();
-            if (!load()) {
+            if (form.window()) return error();
+            auto dispatch = [this](const Object &event) {
+                send({{"method", "event.dispatch"}, {"params", event}});
+            };
+            if (!form.load(uiPath, eventsPath, dispatch)) {
                 qCritical("Cannot load form or bindings");
                 error("Cannot load form or bindings", -32603);
                 return stop(true);
             }
             startup.stop();
             reply();
-            return form->show();
+            return form.window()->show();
         }
-        if (!form) return error();
+        if (!form.window()) return error();
         if (method == "form.close") {
             reply();
             return stop();
         }
-        if (method != "widget.set" && method != "widget.get")
-            return error("Unknown method", -32601);
-
-        auto widget = form->findChild<QWidget *>(p["widget"].toString());
-        if (!widget || p["property"] != "text") return error();
-        bool write = method == "widget.set";
-        auto value = p["value"];
-        if (write && !value.isString()) return error();
-        if (auto edit = qobject_cast<QTextEdit *>(widget)) {
-            if (!write) return reply(edit->toPlainText());
-            edit->setPlainText(value.toString());
-        } else if (qobject_cast<QLabel *>(widget) || qobject_cast<QLineEdit *>(widget) ||
-                   qobject_cast<QPushButton *>(widget)) {
-            if (!write) return reply(widget->property("text").toString());
-            widget->setProperty("text", value.toString());
-        } else return error();
-        reply();
+        auto value = form.access(p, method == "widget.set");
+        if (value.isUndefined()) return error("Unknown control, property or incompatible value");
+        reply(value);
     }
 
     void receive() {
-        buffer += child.readAllStandardOutput();
+        auto bytes = child.readAllStandardOutput();
+        if (closing) return; // Drain late writes without retaining unbounded data.
+        buffer += bytes;
         while (!closing) {
             auto newline = buffer.indexOf('\n');
             if (newline > maxFrame || (newline < 0 && buffer.size() > maxFrame)) {
@@ -186,9 +178,12 @@ public:
 };
 
 int main(int argc, char **argv) {
-    QApplication app(argc, argv);
+    // Backend arguments such as "-style" must be passed through verbatim.
+    QStringList args;
+    for (int i = 1; i < argc; ++i) args.append(QString::fromLocal8Bit(argv[i]));
+    int qtArgc = 1;
+    QApplication app(qtArgc, argv);
     app.setQuitOnLastWindowClosed(false);
-    auto args = app.arguments().mid(1);
     if (args.isEmpty()) {
         QDir dir(app.applicationDirPath());
         args = {dir.filePath("resources/Main.ui"), dir.filePath("resources/Main.events.json"),

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "form": "Form.ui",
+  "bindings": [
+    {"widget":"run", "signal":"clicked(bool)", "handler":"Form.Run"},
+    {"widget":"input", "signal":"textChanged(QString)", "handler":"Form.Read"},
+    {"widget":"toggle", "signal":"toggled(bool)", "handler":"Form.Toggle"},
+    {"widget":"output", "signal":"textChanged()", "handler":"Form.Write"}
+  ]
+}
