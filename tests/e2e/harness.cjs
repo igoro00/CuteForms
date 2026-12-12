@@ -79,7 +79,8 @@ exports.run = async () => {
   await waitFor(()=>form.getText()===fs.readFileSync(ui.fsPath,"utf8"));
   await mouse("refined");
   await runInEditor();
-  await run(process.env.QTF_CLI,["publish","--target","linux-x64"],{cwd:root});
+  await run("bun",["--no-env-file","--config=/dev/null","--no-install",process.env.TEST_INSTALLED_CLI,
+    "publish","--target","linux-x64"],{cwd:root});
   const app = run(path.join(root,"dist/Reader/Reader"),[],{cwd:root,timeout:14000,env:{...process.env,PATH:"/usr/bin"}});
   await check();
   await app;

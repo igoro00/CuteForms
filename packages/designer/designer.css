@@ -12,13 +12,18 @@ nav button { cursor:grab }
 #run { color:var(--vscode-button-foreground);background:var(--vscode-button-background) }
 main { flex:1;min-height:0 }
 section { flex:1;overflow:auto;padding:20px;background:var(--vscode-sideBar-background) }
-#caption { margin-bottom:9px; color:var(--vscode-descriptionForeground) }
+#caption { margin-bottom:9px; color:var(--vscode-descriptionForeground);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+#frame { position:relative;width:max-content;margin:0 12px 12px 0 }
+#frame [data-edge] { position:absolute;width:11px;height:11px;border:1px solid white;background:#126fdd;touch-action:none }
+#frame [data-edge=right] { right:-11px;top:calc(50% - 5px);cursor:ew-resize }
+#frame [data-edge=bottom] { bottom:-11px;left:calc(50% - 5px);cursor:ns-resize }
+#frame [data-edge=corner] { right:-11px;bottom:-11px;cursor:nwse-resize }
 #canvas { position:relative;overflow:hidden;background:radial-gradient(#d5d9de 0.9px,transparent 1px) 0 0/10px 10px,#f5f6f7;box-shadow:0 3px 14px #0002 }
 aside { width:222px;overflow:auto;padding:0 14px;border-left:1px solid var(--vscode-panel-border) }
 h3 { font-size:12px;text-transform:uppercase;letter-spacing:1px;margin:20px 0 12px }
 p { line-height:1.55;color:var(--vscode-descriptionForeground) }
 label { justify-content:space-between;margin-bottom:6px;align-items:center }
-input { background:var(--vscode-input-background);color:var(--vscode-input-foreground);padding:4px;width:57%;user-select:text }
+input { background:var(--vscode-input-background);color:var(--vscode-input-foreground);padding:4px;width:52%;min-width:0;user-select:text }
 input[type=checkbox] { width:16px }
 aside button { display:block;margin:10px 0;width:100% }
 aside button:last-child { background:transparent;border-color:var(--vscode-panel-border);color:var(--vscode-errorForeground) }

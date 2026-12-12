@@ -12,7 +12,9 @@ import lgpl21 from "./licenses/LGPL-2.1.txt";
 import lgpl3 from "./licenses/LGPL-3.txt";
 import gpl3 from "./licenses/GPL-3.txt";
 
-const host = resolve(process.env.QTF_HOST ?? join(import.meta.dir, "../../build/qtf-host"));
+// The VSIX's bundled entry point lives beside both native binaries.
+const host = resolve(process.env.QTF_HOST ?? join(import.meta.dir,
+  import.meta.file === "qtf.mjs" ? "qtf-host" : "../../build/qtf-host"));
 const preview = join(dirname(host), "qtf-preview");
 
 function executable(path: string) {

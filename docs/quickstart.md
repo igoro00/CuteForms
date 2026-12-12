@@ -11,13 +11,15 @@ printf 'Hello from Bun!\n' >input.txt
 code .
 ```
 
-Alternatively use **CuteForms: Create Project** in a trusted VS Code window. Choose a parent folder and project name. Open the resulting project folder for running tasks.
+Alternatively use **CuteForms: Create Project** in a trusted VS Code window. Choose a parent folder and project name. Open the resulting project folder for running tasks and create `input.txt` there. The Linux VSIX includes the tools for Preview and Run; the shell commands in this guide use the standalone CLI.
 
 ## 2. Design
 
 Open **forms/Main.ui**. If VS Code shows XML, use **Reopen Editor With → CuteForms Designer**. Drag a LineEdit, PushButton and TextEdit from the toolbox onto separate rows. Change their objectName fields to `input`, `readFile` and `output` respectively. Press Enter after each edit. Set the button text to **Read file**. Drag the lower-right handle to resize the output. Save.
 
 The designer updates `src/generated/Main.generated.ts` from the open form as you edit. For example, drop a Label and `await form.label1.setText("Ready")` is available inside an async function immediately. You don't need to save or create a callback for the label.
+
+Click the empty form or its caption to edit **Window** properties. Set `windowTitle`, `width`, `height` and optional minimum/maximum dimensions. Drag the blue handles at the right, bottom or corner to resize. New limits adjust the starting size if needed. Controls keep their absolute positions. Use **Preview** to check the native window.
 
 ## 3. Double-click and run
 

@@ -18,6 +18,12 @@ private slots:
                               events << event;
                           }));
         form.window()->show();
+        QCOMPARE(form.window()->windowTitle(), "Reader & Writer");
+        QCOMPARE(form.window()->size(), QSize(540, 300));
+        form.window()->resize(200, 720);
+        QCOMPARE(form.window()->size(), QSize(360, 600));
+        form.window()->resize(900, 120);
+        QCOMPARE(form.window()->size(), QSize(800, 200));
 
         auto read = [&](QString widget, QString key) {
             return form.access({{"widget", widget}, {"property", key}}, false);
@@ -63,9 +69,10 @@ private slots:
         QVERIFY(child.waitForFinished(5000));
         QCOMPARE(child.exitCode(), 0);
         auto result = QJsonDocument::fromJson(child.readAll()).object();
-        QCOMPARE(result.value("dpr").toDouble(), 1.5);
+        const auto scale = qEnvironmentVariable("QT_SCALE_FACTOR").toDouble();
+        QCOMPARE(result.value("dpr").toDouble(), scale);
         auto png = QByteArray::fromBase64(result.value("png").toString().toLatin1());
-        QCOMPARE(QImage::fromData(png).size(), QSize(810, 450));
+        QCOMPARE(QImage::fromData(png).size(), QSize(540, 300) * scale);
         auto widgets = result["widgets"].toArray();
         QCOMPARE(widgets.size(), 6);
         QCOMPARE(widgets[1].toObject()["parent"].toString(), "group");
@@ -75,9 +82,28 @@ private slots:
         QVERIFY(widgets[5].toObject()["hidden"].toBool());
     }
 
+    void windowConstraints() {
+        QProcess child;
+        child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});
+        child.write(R"(<ui><widget class="QWidget">
+          <property name="windowTitle"><string>Reader &amp; Writer</string></property>
+          <property name="geometry"><rect><x>0</x><y>0</y><width>120</width><height>420</height></rect></property>
+          <property name="minimumSize"><size><width>240</width><height>0</height></size></property>
+          <property name="maximumSize"><size><width>16777215</width><height>300</height></size></property>
+        </widget></ui>)");
+        child.closeWriteChannel();
+        QVERIFY(child.waitForFinished(5000));
+        QCOMPARE(child.exitCode(), 0);
+        auto result = QJsonDocument::fromJson(child.readAll()).object();
+        QCOMPARE(result["windowTitle"].toString(), "Reader & Writer");
+        QCOMPARE(result["width"].toInt(), 240);
+        QCOMPARE(result["height"].toInt(), 300);
+    }
+
     void unsafePreview() {
         for (auto markup : {"<!DOCTYPE ui><ui><widget class='QWidget'/></ui>",
-                            "<ui><widget class='QWidget'><widget class='MyPlugin'/></widget></ui>"}) {
+                            "<ui><widget class='QWidget'><widget class='MyPlugin'/></widget></ui>",
+                            "<ui><widget class='QWidget'><property name='minimumSize'><size><width>99999</width><height>1</height></size></property></widget></ui>"}) {
             QProcess child;
             child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});
             child.write(markup);

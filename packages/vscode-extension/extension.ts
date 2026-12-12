@@ -6,7 +6,7 @@ import { createProject } from "../cli/project.ts";
 import {
   disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, syncFormTypes, type BindingIssue,
 } from "../core/index.ts";
-import { addWidget, deleteWidget, parseUi, registry, updateWidget, type Widget } from "../ui-xml/index.ts";
+import { addWidget, deleteWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
 
 const { window, workspace, commands, Uri } = vscode;
 type Document = vscode.TextDocument;
@@ -82,10 +82,12 @@ async function launch(command: "run" | "preview", selected?: Document) {
   checkSaved(root);
   const project = readProject(root);
   if (selected && project.ui !== file) throw Error("Open the startup form first.");
-  const cli = process.env.QTF_CLI ?? "qtf";
-  if (cli !== "qtf" && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
+  const cli = process.env.QTF_CLI;
+  if (cli && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
+  const args = command === "preview" ? ["preview","Main"] : ["run"];
+  if (!cli) args.unshift("--no-env-file","--config=/dev/null","--no-install",join(__dirname,"bin","qtf.mjs"));
   const task = new vscode.Task({type:"cuteforms",command}, vscode.TaskScope.Workspace,
-    command, "CuteForms", new vscode.ProcessExecution(cli, command === "preview" ? ["preview","Main"] : ["run"], {cwd:root}));
+    command, "CuteForms", new vscode.ProcessExecution(cli || "bun", args, {cwd:root}));
   await vscode.tasks.executeTask(task);
 }
 
@@ -110,7 +112,7 @@ function page(webview: vscode.Webview, directory: vscode.Uri) {
     </head><body>
     <header><strong>CuteForms</strong><nav></nav><button id="preview">Preview</button><button id="run">▶ Run</button></header>
     <div id="issues" role="alert"></div>
-    <main><section><div id="caption"></div><div id="canvas"></div></section><aside></aside></main>
+    <main><section><div id="caption"></div><div id="frame"><div id="canvas"></div></div></section><aside></aside></main>
     <footer></footer>
     <script nonce="${nonce}" src="${asset("designer.js")}"></script></body></html>`;
 }
@@ -221,7 +223,10 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
         const widgets = parseUi(xml);
         const widget = widgets.find(w => w.name === m.name);
         let next:string;
-        if (m.action === "add") {
+        if (m.action === "window") {
+          next = updateWindow(xml,m.patch);
+          selection = "";
+        } else if (m.action === "add") {
           const meta = registry[m.className];
           if (typeof m.className !== "string" || !meta) throw Error("Unsupported control");
           const pos = patch({x:m.x,y:m.y});

@@ -1,5 +1,15 @@
 import { SaxesParser } from "saxes";
 
+export type WindowProperties = {
+  windowTitle: string;
+  width: number;
+  height: number;
+  minimumWidth: number;
+  minimumHeight: number;
+  maximumWidth: number;
+  maximumHeight: number;
+};
+
 export type Widget = {
   name: string;
   className: string;
@@ -12,6 +22,7 @@ export type Widget = {
   visible: boolean;
   checked: boolean;
   editable: boolean;
+  window?: WindowProperties;
 };
 
 type Metadata = {
@@ -90,8 +101,8 @@ function parse(xml: string) {
     seen.add(name);
     const defaults = registry[className];
     const rect = property(node, "geometry")?.children.find(c => c.tag === "rect");
-    const number = (key: string, fallback: number) => {
-      const field = rect?.children.find(c => c.tag === key);
+    const number = (key: string, fallback: number, container = rect) => {
+      const field = container?.children.find(c => c.tag === key);
       if (!field) return fallback;
       const value = Number(field.text);
       if (!Number.isSafeInteger(value)) throw Error("Invalid " + key + " of " + name);
@@ -103,7 +114,7 @@ function parse(xml: string) {
       if (!["true", "false"].includes(field.text.trim())) throw Error("Invalid " + key + " of " + name);
       return field.text.trim() === "true";
     };
-    return {
+    const widget: Widget = {
       name, className,
       editable: absolute && direct.has(node) && !!defaults,
       x: number("x", 0), y: number("y", 0),
@@ -111,6 +122,19 @@ function parse(xml: string) {
       text: property(node, textKey(className))?.children.find(c => c.tag === "string")?.text ?? "",
       enabled: flag("enabled", true), visible: flag("visible", true), checked: flag("checked", false),
     };
+    if (node === root && absolute) {
+      const size = (propertyName: string, key: string, fallback: number) => {
+        const size = property(node, propertyName)?.children.find(c => c.tag === "size");
+        return size ? number(key, fallback, size) : fallback;
+      };
+      widget.window = {
+        windowTitle: property(node, "windowTitle")?.children.find(c => c.tag === "string")?.text ?? "",
+        width: widget.width, height: widget.height,
+        minimumWidth: size("minimumSize","width",0), minimumHeight: size("minimumSize","height",0),
+        maximumWidth: size("maximumSize","width",16777215), maximumHeight: size("maximumSize","height",16777215),
+      };
+    }
+    return widget;
   });
   return { root, elements, nodes, widgets, absolute };
 }
@@ -165,11 +189,81 @@ function render(xml: string, edits: Edit[]) {
 function insert(xml: string, node: Element, text: string): Edit {
   if (node.openEnd === node.end)
     return { from: node.end - 2, to: node.end, text: ">" + text + "</" + node.tag + ">" };
-  const at = node.children.find(c => !["property", "attribute"].includes(c.tag))?.start ?? node.closeStart;
+  const firstChild = node.children.findIndex(c => !["property", "attribute"].includes(c.tag));
+  let at = firstChild < 0 ? node.closeStart : node.children[firstChild].start;
+  const previous = node.children[firstChild < 0 ? node.children.length - 1 : firstChild - 1]?.end ?? node.openEnd;
+  // Keep comments introducing a child next to that child.
+  if (xml.slice(previous, at).includes("<!--")) at = previous;
   return { from: at, to: at, text };
 }
 
 const geometry = ["x", "y", "width", "height"] as const;
+
+function scalar(xml: string, element: Element, text: string): Edit {
+  if (element.openEnd === element.end) return insert(xml, element, text);
+  if (xml.slice(element.openEnd, element.closeStart).includes("<")) unsafe("Mixed XML content");
+  return { from: element.openEnd, to: element.closeStart, text };
+}
+
+export function updateWindow(xml: string, patch: Partial<WindowProperties>): string {
+  const { root, widgets } = parse(xml);
+  const form = widgets[0];
+  const current = form.window;
+  if (!current) unsafe("Unsupported window or layout");
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw Error("Invalid window properties");
+  for (const [key, value] of Object.entries(patch)) {
+    if (!Object.hasOwn(current,key)) throw Error("Unknown window property " + key);
+    if (key === "windowTitle") {
+      if (typeof value !== "string" || value.length > 4096) throw Error("Invalid window title");
+    } else {
+      const lower = key.startsWith("minimum") ? 0 : 1;
+      const upper = key.startsWith("maximum") ? 16777215 : 4096;
+      if (typeof value !== "number" || !Number.isInteger(value) || value < lower || value > upper)
+        throw Error(`${key} must be an integer from ${lower} to ${upper}`);
+    }
+  }
+  const next = { ...current, ...patch };
+  for (const axis of ["width", "height"] as const) {
+    const [minKey,maxKey] = axis === "width" ? ["minimumWidth","maximumWidth"] : ["minimumHeight","maximumHeight"];
+    if (![axis,minKey,maxKey].some(k => Object.hasOwn(patch,k))) continue;
+    const min = axis === "width" ? next.minimumWidth : next.minimumHeight;
+    const max = axis === "width" ? next.maximumWidth : next.maximumHeight;
+    if (min > max) throw Error(`Minimum ${axis} cannot exceed maximum ${axis}`);
+    if (Object.hasOwn(patch,axis) && (next[axis] < min || next[axis] > max))
+      throw Error(`Window ${axis} must be between ${min} and ${max}`);
+    next[axis] = Math.max(min, Math.min(max, next[axis]));
+  }
+
+  const edits: Edit[] = [];
+  let additions = "";
+  function change(name: string, type: string, fields: Record<string,number> | string) {
+    const existing = root.children.filter(c => c.tag === "property" && c.attrs.name === name);
+    if (!existing.length) {
+      const text = typeof fields === "string" ? fields :
+        Object.entries(fields).map(([k,v])=>`<${k}>${v}</${k}>`).join("");
+      additions += `<property name="${name}"><${type}>${text}</${type}></property>\n`;
+      return;
+    }
+    const value = existing[0].children[0];
+    if (existing.length !== 1 || existing[0].children.length !== 1 || value?.tag !== type)
+      unsafe("Unsupported " + name);
+    if (typeof fields === "string") edits.push(scalar(xml,value,fields));
+    else for (const [key,n] of Object.entries(fields)) {
+      const matches = value.children.filter(c => c.tag === key);
+      if (matches.length !== 1) unsafe("Unsupported " + name);
+      if (Number(matches[0].text) !== n) edits.push(scalar(xml,matches[0],String(n)));
+    }
+  }
+  if (next.windowTitle !== current.windowTitle) change("windowTitle","string",escape(next.windowTitle));
+  if (next.width !== current.width || next.height !== current.height)
+    change("geometry","rect",{ x:form.x, y:form.y, width:next.width, height:next.height });
+  if (next.minimumWidth !== current.minimumWidth || next.minimumHeight !== current.minimumHeight)
+    change("minimumSize","size",{width:next.minimumWidth,height:next.minimumHeight});
+  if (next.maximumWidth !== current.maximumWidth || next.maximumHeight !== current.maximumHeight)
+    change("maximumSize","size",{width:next.maximumWidth,height:next.maximumHeight});
+  if (additions) edits.push(insert(xml,root,additions));
+  return render(xml,edits);
+}
 
 export function addWidget(xml: string, widget: Widget): string {
   const { root, widgets, absolute } = parse(xml);
@@ -198,14 +292,6 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
   const edits: Edit[] = [];
   let additions = "";
 
-  function replaceScalar(element: Element, text: string) {
-    if (element.openEnd === element.end) edits.push(insert(xml, element, text));
-    else {
-      if (xml.slice(element.openEnd, element.closeStart).includes("<")) unsafe("Mixed XML content");
-      edits.push({ from: element.openEnd, to: element.closeStart, text });
-    }
-  }
-
   const next = { ...current, ...patch };
   const changed = geometry.filter(key => Object.hasOwn(patch, key));
   if (changed.length) {
@@ -220,7 +306,7 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
       for (const key of changed) {
         const field = rect?.children.find(c => c.tag === key);
         if (!field) unsafe("Unsupported geometry");
-        replaceScalar(field, String(next[key]));
+        edits.push(scalar(xml, field, String(next[key])));
       }
     } else {
       additions += '<property name="geometry"><rect>' +
@@ -250,7 +336,7 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
     if (existing) {
       const field = existing.children.find(c => c.tag === type);
       if (!field) unsafe("Unsupported " + propName);
-      replaceScalar(field, text);
+      edits.push(scalar(xml, field, text));
     } else {
       additions += '<property name="' + propName + '"><' + type + ">" + text + "</" + type + "></property>\n";
     }

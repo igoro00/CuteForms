@@ -44,6 +44,24 @@ class Preview {
                     if (field == "height") rect.setHeight(n);
                 }
                 widget->setGeometry(rect);
+            } else if (widget == root.get() && type == u"size" &&
+                       (key == "minimumSize" || key == "maximumSize")) {
+                const bool minimum = key == "minimumSize";
+                QSize size;
+                while (xml.readNextStartElement()) {
+                    const auto field = xml.name().toString();
+                    bool ok;
+                    const int value = xml.readElementText().toInt(&ok);
+                    if (!ok || value < (minimum ? 0 : 1) || value > (minimum ? 4096 : QWIDGETSIZE_MAX)) {
+                        xml.raiseError("Preview size constraint outside supported range");
+                        return;
+                    }
+                    if (field == "width") size.setWidth(value);
+                    if (field == "height") size.setHeight(value);
+                }
+                if (!size.isValid()) xml.raiseError("Incomplete window size constraint");
+                else if (minimum) widget->setMinimumSize(size);
+                else widget->setMaximumSize(size);
             } else if (type == u"bool" && (key == "enabled" || key == "checked" || key == "visible")) {
                 bool on = xml.readElementText() == "true";
                 if (key == "enabled") widget->setEnabled(on);
@@ -133,6 +151,7 @@ public:
         if (!canvas.save(&png, "PNG")) return false;
         QJsonObject result{
             {"png", QString::fromLatin1(png.data().toBase64())},
+            {"windowTitle", root->windowTitle()},
             {"width", root->width()}, {"height", root->height()}, {"dpr", dpr},
             {"widgets", bounds}, {"elapsedMs", timer.elapsed()}};
         auto bytes = QJsonDocument(result).toJson(QJsonDocument::Compact);

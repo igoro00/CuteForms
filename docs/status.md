@@ -2,6 +2,14 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Window editing and bundled CLI (2026-12-12)
+
+The Linux x64 VSIX includes Bun-targeted `qtf.mjs`, `qtf-host` and `qtf-preview`. It uses the developer's Bun and compatible system Qt libraries. The [quickstart](quickstart.md) covers editing the root QWidget. Resizing changes the window, not the absolute coordinates of the children. Layout-managed forms still require Qt Designer.
+
+- PASS on Arch: frozen install, `bun run typecheck`, `bun run test` (28 tests, 172 assertions), `bun run native`, CTest (2/2; QUiLoader title, resize constraints and preview at 100% and 150%), packaging and Restricted Mode.
+- PASS: installed extension tests on VS Code 1.100.3 and 1.150.0 edited title and limits, resized by dragging, undid and redid the drag, saved, reopened and verified the native Preview title and 544 × 414 geometry.
+- PASS: in a separate bubblewrap run with `/home` hidden, only test drivers, fixtures, tools and the VSIX mounted in `/mnt`, no CLI on PATH and `QTF_CLI`/`QTF_HOST` unset, `tests/e2e/run.sh` used the installed CLI to scaffold Reader. VS Code 1.150.0 Run reached the first callback in 10.295 s, then passed repeat navigation, official Designer round trip, rerun and publication with a working callback.
+
 ## Live form types (2026-12-12)
 
 The designer now generates the typed form and its SDK dependency from the current `Main.ui` document, including unsaved edits. It does not create handlers, edit bindings or regenerate dispatch during this sync. Unchanged generated files are not rewritten. Incomplete TypeScript does not block widget generation. Invalid XML leaves the last valid types in place.

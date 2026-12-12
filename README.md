@@ -30,7 +30,6 @@ If your system has different Bun or Node versions, install the tested binaries l
 npm install --prefix "$PWD/build/toolchain" --save-exact --ignore-scripts @oven/bun-linux-x64@1.3.5 node-linux-x64@24.12.0
 cat > build/activate <<'EOF'
 export PATH="$PWD/build/toolchain/node_modules/@oven/bun-linux-x64/bin:$PWD/build/toolchain/node_modules/.bin:/usr/bin:$PATH"
-export QTF_CLI="$PWD/qtf"
 export PATH="$PWD:$PATH"
 EOF
 . build/activate
@@ -44,13 +43,14 @@ From the repository root as the developer, with Bun and Node on PATH, run the fo
 bun install --frozen-lockfile --ignore-scripts
 bun run native
 export PATH="$PWD:$PATH"
-export QTF_CLI="$PWD/qtf"
 qtf doctor --json
 (cd packages/vscode-extension && bun run package)
 code --install-extension dist/cuteforms.vsix
 ```
 
-Restart desktop VS Code from this shell so its extension host inherits PATH. The CLI is the executable `qtf` in the checkout. The VSIX embeds the designer, core and generator. Run and Preview call the separately installed CLI. Set QTF_HOST to an absolute path to override build/qtf-host and place qtf-preview beside it.
+The Linux x64 VSIX includes `qtf`, `qtf-host` and `qtf-preview`. **Create Project**, **Preview** and **Run** work without the checkout or a separate CLI installation. VS Code must be able to find upstream `bun` on PATH and load compatible system Qt 6 libraries and a platform plugin. A VSIX built on Arch targets that system's library versions; build on the oldest supported distribution for distribution to other machines.
+
+Adding the checkout to PATH above is for terminal commands only. Developers can override the extension CLI using an absolute `QTF_CLI` path, or set `QTF_HOST` to a host binary with `qtf-preview` beside it. Unset those variables and restart VS Code to return to the bundled tools.
 
 ## Try it
 

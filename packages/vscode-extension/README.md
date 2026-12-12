@@ -4,6 +4,8 @@ Open a local trusted folder containing a CuteForms project, then open forms/Main
 
 When renaming a control, choose **Update References** to update direct form accesses in src/Main.ts. The handler keeps its original name. **Run** skips broken events and reports them. Use **Reconnect…** for an external rename, **Recreate empty callback** for a missing function or **Disconnect event** to remove a binding without deleting code. Resolve all events before publishing.
 
-Use **CuteForms: Create Project** to create a blank project in a new directory. **CuteForms: Run** (Ctrl+Alt+F5) and **CuteForms: Preview** require the Linux CLI on PATH or an absolute QTF_CLI environment variable pointing to the executable qtf. Set it before launching VS Code. Run grants the backend normal process permissions.
+Click empty canvas space or the caption to edit the window title, size and size limits. Drag the blue handles to resize. Absolute controls stay at their original coordinates.
+
+Use **CuteForms: Create Project** to create a blank project in a new directory. Open that folder for **CuteForms: Run** (Ctrl+Alt+F5) and **CuteForms: Preview**. This Linux x64 VSIX includes `qtf`, the Qt host and preview helper. You need upstream Bun on PATH and compatible system Qt 6 libraries (Core, Gui, Widgets, UiTools and a platform plugin). An absolute `QTF_CLI` path optionally overrides the bundled CLI. Run grants the backend normal process permissions.
 
 The editor shows approximate controls. Native Preview displays supported built-in widgets. Use Qt Designer for layouts and unsupported widgets.
