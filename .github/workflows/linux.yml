@@ -1,0 +1,40 @@
+name: Linux x64
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  debian:
+    runs-on: ubuntu-latest
+    container: node:24-trixie
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends qt6-base-dev qt6-tools-dev designer-qt6 qt6-qpa-plugins cmake ninja-build g++ python3 xvfb xauth xdotool fonts-dejavu-core git
+          npm install -g bun@1.3.5
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Static and unit checks
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git diff --check
+          bun run typecheck
+          bun run test
+      - name: Native build and tests
+        run: |
+          bun run native
+          ./qtf doctor --json
+          ctest --test-dir build --output-on-failure
+      - name: Display tests
+        run: |
+          xvfb-run -a python3 tests/protocol/test_host.py
+          DESIGNER=/usr/lib/qt6/bin/designer xvfb-run -a bash tests/qt-roundtrip/designer.sh
+          xvfb-run -a python3 tests/integration/linux.py --local
+      - name: Package
+        run: |
+          (cd packages/vscode-extension && bun run package)
+          (cd examples/Hello && ../../qtf publish --target linux-x64)
+          tar -czf dist/linux-x64.tar.gz build/qtf-host build/qtf-preview examples/Hello/dist/Hello
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qtforms-linux
+          path: dist/
