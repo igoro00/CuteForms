@@ -45,7 +45,7 @@ exports.run=async function() {
   assert.equal(editor?.document.fileName,source.fsPath);
   assert.match(editor.document.getText(),/export async function pushButton1_Click\(checked: boolean\)/);
   assert.equal(editor.selection.active.character,2);
-  assert(await editor.edit(edit=>edit.insert(editor.selection.active,"console.log('body');")));
+  assert(await editor.edit(edit=>edit.insert(editor.selection.active,"console.log('body'); await form.pushButton1.setText('ok');")));
   await open();
   await mouse("handler");
   assert(editor.document.isDirty);
@@ -64,10 +64,35 @@ exports.run=async function() {
   const renamed=readFileSync(ui.fsPath,"utf8");
   assert.match(renamed,/name="renamedButton"/);
   assert.match(readFileSync(root.fsPath+"/forms/Main.events.json","utf8"),/renamedButton/);
-  assert.equal(readFileSync(source.fsPath,"utf8"),body);
+  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("form.pushButton1","form.renamedButton"));
   writeFileSync(ui.fsPath,renamed.replace("renamedButton","external"));
   await pause(2000);
   assert.match(vscode.languages.getDiagnostics(ui).map(d=>d.message).join(" "),/orphan/i);
+  await mouse("reconnect");
+  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("form.pushButton1","form.external"));
+  assert.equal(vscode.languages.getDiagnostics(ui).length,0);
+  async function removeCallback() {
+    const sourceDoc=await vscode.workspace.openTextDocument(source);
+    const change=new vscode.WorkspaceEdit();
+    const text=sourceDoc.getText();
+    change.delete(source,new vscode.Range(sourceDoc.positionAt(text.indexOf("export async")),sourceDoc.positionAt(text.length)));
+    assert(await vscode.workspace.applyEdit(change));
+    assert(await sourceDoc.save());
+    await pause(300);
+    assert.match(vscode.languages.getDiagnostics(ui).map(d=>d.message).join(" "),/Missing handler/);
+  }
+  await removeCallback();
+  await mouse("restore");
+  assert.equal(vscode.window.activeTextEditor.document.fileName,source.fsPath);
+  assert.match(readFileSync(source.fsPath,"utf8"),/pushButton1_Click\(checked: boolean\)/);
+  await open();
+  await removeCallback();
+  const beforeDisconnect=readFileSync(source.fsPath,"utf8");
+  await mouse("disconnect");
+  assert.equal(readFileSync(source.fsPath,"utf8"),beforeDisconnect);
+  assert.deepEqual(JSON.parse(readFileSync(root.fsPath+"/forms/Main.events.json","utf8")).bindings,[]);
+  assert.equal(vscode.languages.getDiagnostics(ui).length,0);
+  console.log("Rename references, reconnect, restore and disconnect passed");
   await cmd("workbench.action.closeAllEditors");
   const complex=readFileSync(__dirname+"/../../../tests/qt-roundtrip/Complex.ui","utf8");
   const extra=vscode.Uri.joinPath(root,"Complex.ui");

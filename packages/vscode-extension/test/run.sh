@@ -8,6 +8,8 @@ echo "Test profile $tmp"
 export QTF_CLI="$PWD/qtf"
 export VSCODE_CLI=1
 export QTF_TEST_XDO=$(command -v xdotool)
+mkdir -p "$tmp/user/User"
+echo '{"telemetry.telemetryLevel":"off","update.mode":"none","chat.disableAIFeatures":true}' >"$tmp/user/User/settings.json"
 ./qtf init "$tmp/TestApp" --empty
 "$CODE_HOME/bin/code" --user-data-dir="$tmp/user" --extensions-dir="$tmp/extensions" --install-extension "$PWD/dist/cuteforms.vsix"
 export QTF_TEST_PROFILE="$tmp/user"

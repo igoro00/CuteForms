@@ -62,4 +62,19 @@ The empty handler is ready for your code. Build produces dist/.build and publish
 
 ## Repair
 
-Keep a single manifest. Newly created projects use **cuteforms.json**. A legacy **qtforms.json** is accepted by itself. After an external rename, restore the widget name or fix its widget entry in **forms/Main.events.json**. Preserve the handler ID to keep the original function. After external deletion restore the widget or explicitly remove its stale binding. Restore a missing export or correct its handler ID before generating. Review old property references in business logic after any rename. Generated code is replaceable.
+Save the form and code. **Run** reports broken events and keeps the remaining callbacks active. **Preview** still shows the form. `qtf validate`, `generate`, `build` and `publish` require all bindings to be valid.
+
+- **Renaming a control:** change `objectName` in the designer. **Update References** updates direct `form.oldName` and `form["oldName"]` accesses in `src/Main.ts` together with the form and binding. Cancel to leave all files alone. The handler name stays stable. Check other files, destructuring and dynamic keys manually.
+- **External rename:** use **Reconnect…** on the orphan diagnostic to choose the new, unbound widget with the same signal. For a deleted widget, restore it or choose **Disconnect event** to remove only the link.
+- **Deleted callback:** restore the original body from undo or version control, or choose **Recreate empty callback** to start with a typed stub. **Disconnect event** removes the binding without deleting user code. If you renamed the function, correct its `handler` in `forms/Main.events.json` instead.
+
+Equivalent CLI operations (choose the one that matches the problem):
+
+```sh
+qtf widget rename Main btnRun btnStart --update-references
+qtf widget reconnect Main btnRun btnStart --update-references
+qtf handler restore Main btnStart
+qtf handler disconnect Main btnStart
+```
+
+Keep a single manifest. Newly created projects use **cuteforms.json**. A legacy **qtforms.json** is accepted by itself.

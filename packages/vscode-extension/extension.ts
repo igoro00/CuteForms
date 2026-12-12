@@ -3,7 +3,9 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { createProject } from "../cli/project.ts";
-import { ensureHandler, loadProject, renameWidget, validate } from "../core/index.ts";
+import {
+  disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, type BindingIssue,
+} from "../core/index.ts";
 import { addWidget, deleteWidget, parseUi, registry, updateWidget, type Widget } from "../ui-xml/index.ts";
 
 const { window, workspace, commands, Uri } = vscode;
@@ -78,7 +80,7 @@ async function launch(command: "run" | "preview", selected?: Document) {
   const doc = selected ?? workspace.textDocuments.find(d => d.fileName === file);
   if (doc) await save(doc, doc.version);
   checkSaved(root);
-  const project = loadProject(root);
+  const project = readProject(root);
   if (selected && project.ui !== file) throw Error("Open the startup form first.");
   const cli = process.env.QTF_CLI ?? "qtf";
   if (cli !== "qtf" && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
@@ -131,15 +133,42 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   let selection: string | undefined;
   function refresh() {
     let widgets:Widget[] = [], issue = "";
+    let problems: BindingIssue[] = [];
     try {
       widgets = parseUi(doc.getText());
-      if (root && !doc.isDirty) validate(root);
+      if (root && !doc.isDirty) {
+        const result = inspectProject(root);
+        if (result.project.ui === doc.fileName) problems = result.issues;
+      }
     } catch (e) {
       issue = String(e);
     }
-    diagnostics.set(doc.uri, issue ? [new vscode.Diagnostic(new vscode.Range(0,0,0,1),issue)] : []);
-    void view.postMessage({version:doc.version,widgets,registry,issue,selection});
+    const messages = issue ? [issue] : problems.map(p => p.message);
+    diagnostics.set(doc.uri, messages.map(message=>new vscode.Diagnostic(new vscode.Range(0,0,0,1),message)));
+    void view.postMessage({version:doc.version,widgets,registry,issue,problems,selection});
     selection = undefined;
+  }
+  async function rename(root: string, from: string, to: string, reconnect: boolean, version: number) {
+    const plan = prepareRename(root, from, to, reconnect);
+    if (plan.references) {
+      const answer = await window.showQuickPick(["Update References", "Cancel"], {
+        title: `Rename ${from} to ${to} and update ${plan.references} reference(s) in src/Main.ts?`,
+      });
+      if (answer !== "Update References") return refresh();
+    }
+    requireTrust();
+    if (doc.version !== version) throw Error("Form changed. Retry with the refreshed form.");
+    checkSaved(root);
+    plan.commit(true);
+    selection = to;
+    if (reconnect) refresh();
+  }
+  async function navigate(root: string, name: string, restore = false) {
+    const location = ensureHandler(root,name,undefined,restore);
+    const cursor = new vscode.Position(location.line,location.column);
+    const source = await generatedSource(location.file);
+    refresh();
+    await window.showTextDocument(source,{viewColumn:panel.viewColumn,preview:false,selection:new vscode.Range(cursor,cursor)});
   }
   const listeners = [
     workspace.onDidChangeTextDocument(e=>{ if(e.document===doc) refresh(); }),
@@ -151,6 +180,32 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
         if (m.action === "ready") return refresh();
         if (m.version !== doc.version) throw Error("Form changed. Retry with the refreshed form.");
         if (m.action === "run" || m.action === "preview") return await launch(m.action,doc);
+        if (m.action === "repair") {
+          if (!root || doc.isDirty) throw Error("Save the form before repairing events.");
+          checkSaved(root);
+          const { project, issues } = inspectProject(root);
+          const problem = issues.find(({binding:b,kind}) => kind === m.kind && b.widget === m.binding?.widget
+            && b.signal === m.binding?.signal && b.handler === m.binding?.handler);
+          if (!problem || project.ui !== doc.fileName) throw Error("Binding changed. Review the refreshed form.");
+          const { widget, signal, handler } = problem.binding;
+          if (m.operation === "disconnect") {
+            disconnectHandler(root,widget,signal,handler);
+            return refresh();
+          }
+          if (m.operation === "restore" && problem.kind === "missing") return await navigate(root,widget,true);
+          if (m.operation === "reconnect" && problem.kind === "orphan") {
+            const targets = project.widgets.filter(w=>registry[w.className]?.signal === signal
+              && !project.bindings.some(b=>b.widget===w.name)).map(w=>w.name);
+            if (!targets.length) throw Error("Add an unbound widget with signal " + signal + " first.");
+            const target = await window.showQuickPick(targets,{title:`Reconnect ${handler} from ${widget}`});
+            if (!target) return;
+            if (doc.version !== m.version || doc.isDirty || !inspectProject(root).issues.some(i =>
+                i.kind === "orphan" && i.binding.widget === widget && i.binding.handler === handler && i.binding.signal === signal))
+              throw Error("Binding changed. Review the refreshed form.");
+            return await rename(root,widget,target,true,m.version);
+          }
+          throw Error("Unsupported repair");
+        }
         const xml = doc.getText();
         const widgets = parseUi(xml);
         const widget = widgets.find(w => w.name === m.name);
@@ -160,8 +215,15 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
           if (typeof m.className !== "string" || !meta) throw Error("Unsupported control");
           const pos = patch({x:m.x,y:m.y});
           const stem = m.className[1].toLowerCase()+m.className.slice(2);
+          // A deleted widget can still own an event. Do not silently attach
+          // its callback to a new control when reusing an automatic name.
+          const reserved = new Set(widgets.map(w=>w.name));
+          if (root) {
+            const project = readProject(root);
+            if (project.ui === doc.fileName) for (const binding of project.bindings) reserved.add(binding.widget);
+          }
           let index = 1;
-          while (widgets.some(w=>w.name===stem+index)) ++index;
+          while (reserved.has(stem+index)) ++index;
           selection = stem+index;
           next = addWidget(xml,{className:m.className,name:selection!,editable:true,
             width:meta.width,height:meta.height,text:meta.text,enabled:true,visible:true,checked:false,x:pos.x!,y:pos.y!});
@@ -171,18 +233,12 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
             if (!root) throw Error("Open a form within a CuteForms project.");
             await save(doc,m.version);
             checkSaved(root);
-            if (loadProject(root).ui !== doc.fileName) throw Error("Open the startup form first.");
+            if (readProject(root).ui !== doc.fileName) throw Error("Open the startup form first.");
             if (m.action === "rename") {
               if (typeof m.value !== "string") throw Error("Invalid object name");
-              renameWidget(root,widget.name,m.value);
-              selection = m.value;
-              return;
+              return await rename(root,widget.name,m.value,false,m.version);
             }
-            const location = ensureHandler(root,widget.name);
-            const cursor = new vscode.Position(location.line,location.column);
-            const source = await generatedSource(location.file);
-            await window.showTextDocument(source,{viewColumn:panel.viewColumn,preview:false,selection:new vscode.Range(cursor,cursor)});
-            return;
+            return await navigate(root,widget.name);
           }
           if (m.action === "delete") next = deleteWidget(xml,widget.name);
           else if (m.action === "rename" && typeof m.value === "string") {

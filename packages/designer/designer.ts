@@ -1,4 +1,5 @@
 import type { Widget, registry } from "../ui-xml/index.ts";
+import type { BindingIssue } from "../core/index.ts";
 
 declare function acquireVsCodeApi(): {postMessage(message: unknown): void};
 const host = acquireVsCodeApi();
@@ -7,7 +8,7 @@ const nav = document.querySelector("nav")!;
 const aside = document.querySelector("aside")!;
 const footer = document.querySelector("footer")!;
 const caption = document.querySelector("#caption")!;
-const issues = document.querySelector("#issues")!;
+const issues = document.querySelector<HTMLElement>("#issues")!;
 let version = 0;
 let selected = "";
 let metadata:typeof registry;
@@ -156,6 +157,18 @@ window.addEventListener("message",e=>{
   const [form,...items] = widgets;
   canvas.replaceChildren();
   issues.textContent = data.issue || (items.some(w=>!w.editable) ? "Some widgets are preserved but not displayed. Edit them in Qt Designer." : "");
+  for (const { binding, kind, message } of data.problems as BindingIssue[]) {
+    const row = element("div",issues);
+    element("span",row,message);
+    function action(label:string, operation:string) {
+      const button = element("button",row,label);
+      button.dataset.repair = operation;
+      button.onclick = ()=>send("repair",{operation,binding,kind});
+    }
+    if (kind === "missing") action("Recreate empty callback","restore");
+    if (kind === "orphan") action("Reconnect…","reconnect");
+    action("Disconnect event","disconnect");
+  }
   canvas.hidden = !form;
   nav.replaceChildren();
   caption.textContent = "";

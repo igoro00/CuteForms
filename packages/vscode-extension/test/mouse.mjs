@@ -56,6 +56,13 @@ try{
    await mouse.click(...await point(button));
    await mouse.click(...await point("[name=name]"));
    await page.keyboard.press("Control+a");await page.keyboard.insertText("renamedButton");await page.keyboard.press("Enter");
+   await page.locator(".quick-input-widget").getByText("Update References",{exact:true}).click({timeout:5000});
+ }else if(process.argv[2]==="reconnect"){
+   await mouse.click(...await point("[data-repair=reconnect]"));
+   await page.locator(".quick-input-widget").getByText("external",{exact:true}).click({timeout:5000});
+   await page.locator(".quick-input-widget").getByText("Update References",{exact:true}).click({timeout:5000});
+ }else if(process.argv[2]==="restore" || process.argv[2]==="disconnect"){
+   await mouse.click(...await point("[data-repair="+process.argv[2]+"]"));
  }else{
    await mouse.dblclick(...await point(button));
  }

@@ -23,7 +23,9 @@ input[type=checkbox] { width:16px }
 aside button { display:block;margin:10px 0;width:100% }
 aside button:last-child { background:transparent;border-color:var(--vscode-panel-border);color:var(--vscode-errorForeground) }
 footer,#issues:not(:empty) { padding:6px 12px;background:var(--vscode-editorWidget-background) }
-#issues { color:var(--vscode-editorWarning-foreground);overflow-wrap:anywhere;max-height:70px;overflow:auto }
+#issues { color:var(--vscode-editorWarning-foreground);overflow-wrap:anywhere;max-height:25vh;overflow:auto }
+#issues div { display:flex;gap:8px;align-items:center;margin:4px 0 }
+#issues span { flex:1 }
 .control { display:flex;align-items:center;position:absolute;color:#1e242b;cursor:move;touch-action:none }
 .control span { overflow:hidden;white-space:pre }
 .control:hover { outline:1px solid #126fdd }

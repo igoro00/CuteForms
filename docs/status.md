@@ -2,6 +2,16 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Event recovery before MVP expansion (2026-12-12)
+
+Priority: a broken event must not disable unrelated work. [Repair instructions](quickstart.md#repair) cover rename, reconnect, restore and disconnect in both the editor and CLI. The tooling contract now reports per-binding issues and distinguishes development runs from strict validation and publication. Manifest, event file and wire formats are unchanged.
+
+- PASS on Arch Linux: `bun run typecheck`, `bun run test` (26 tests, 150 assertions) and VSIX packaging. Tests include shadowed variables, consent and stale edits, missing callbacks, collisions and preservation of other bindings.
+- PASS: `tests/integration/linux.py` renamed a real control with two TypeScript references, removed another callback and introduced a separate orphan. The healthy Qt button still read a file and returned Unicode through RPC. Both warnings were emitted, the events file stayed byte-identical and publication failed with both diagnostics. After explicit disconnect and stub restoration, validation, publication and the isolated callback succeeded.
+- PASS: installed editor tests on VS Code 1.100.3 and 1.150.0 updated source references with consent, reconnected an external rename, recreated a deleted callback using the original handler ID and disconnected it after a second deletion. `tests/e2e/run.sh` on 1.150.0 also passed the full Reader path (11.419 s to first callback).
+
+Next error-handling work: detect stale accesses outside `src/Main.ts`, provide navigation from diagnostics to source locations and improve runtime exception reporting. Dynamic keys and references through intermediate objects still need manual review. A recreated stub cannot recover deleted business logic.
+
 ## Arch Linux follow-up (2026-12-12)
 
 Fresh checkout, x86-64, glibc 2.44, GCC 16.2.1, CMake 4.5.1, Qt Widgets and official Designer 6.12.1. Tests used local upstream Bun 1.3.5, Node 24.12.0 and disposable Xvfb displays. The system Bun 1.4.3 also passed the unit suite. Use the [local toolchain instructions](../README.md) to put the tested versions and system CMake ahead of other installations.
