@@ -1,0 +1,43 @@
+(pass) Designer-saved fixture: only explicitly changed ranges differ [17.71ms]
+(pass) refuse destructive changes to layouts, native connections or tab order [3.41ms]
+(pass) wire examples match v1 and reject arbitrary methods [145.65ms]
+(pass) schema and widget signals agree [48.69ms]
+(pass) manifest entrypoint is relative and independent of TypeScript [22.74ms]
+(pass) project resolves references from its own root and rejects unsafe outputs [8.84ms]
+(pass) manifest rejects ambiguous form IDs, invalid names, versions and path escapes [1.18ms]
+(pass) invalid binding references yield repairable errors [2.17ms]
+(pass) rename stages generated types and events without changing the user source [27.17ms]
+(pass) scaffold a generated startup file distinct from the user handler module [12.63ms]
+(pass) scaffold an empty canvas in an existing empty directory, refuse links or invalid names [4.53ms]
+(pass) machine output and error statuses from actual CLI, no untrusted preloads [1726.36ms]
+(pass) pre-rename projects regenerate safely and conflicting manifests fail [12.23ms]
+(pass) toolbox widgets support typed edits and XML text [27.25ms]
+(pass) dangerous declarations and malformed XML are rejected [0.54ms]
+(pass) Bun handles split UTF-8 frames, log isolation and two serial async callbacks [236.28ms]
+(pass) malformed, oversized or interrupted replies fail the Bun backend [446.74ms]
+(pass) collision-safe, idempotent navigation inside user code; stable generated files [88.04ms]
+(pass) broken or deleted handlers require explicit repair [17.64ms]
+(pass) failed generation preflight leaves source and bindings untouched [8.56ms]
+(pass) an externally removed binding cannot duplicate an existing exported handler [6.39ms]
+ 21 pass
+ 0 fail
+ 115 expect() calls
+Ran 21 tests across 7 files. [3.52s]
+100% tests passed, 0 tests failed out of 1
+test_dialogs_are_nonblocking (__main__.HostTest.test_dialogs_are_nonblocking) ... ok
+test_exit_propagation (__main__.HostTest.test_exit_propagation) ... ok
+test_external_event_and_reentrant_calls (__main__.HostTest.test_external_event_and_reentrant_calls) ... ok
+test_forced_reap (__main__.HostTest.test_forced_reap) ... ok
+test_handshake_timeout (__main__.HostTest.test_handshake_timeout) ... ok
+test_reject_version_and_recover (__main__.HostTest.test_reject_version_and_recover) ... ok
+test_rejected_frames (__main__.HostTest.test_rejected_frames) ... ok
+Ran 7 tests in 15.846s
+OK
+Designer round trip and QUiLoader readback passed
+Native callback, file read, Unicode widget update and exit OK: user module loaded
+Native callback, file read, Unicode widget update and exit OK: user module loaded
+Published test: isolated, no Bun installed
+Main.pushButton1_Click
+CuteForms VSIX integration passed
+Restricted Mode left the installed CuteForms webview inactive
+PASS: first callback 21.608s, repeat navigation, Designer roundtrip, rerun and published callback

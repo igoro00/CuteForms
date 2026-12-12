@@ -30,3 +30,11 @@ Example successful response:
 ```
 
 Signals: QPushButton clicked(bool), QLineEdit textChanged(QString), QTextEdit textChanged(), QCheckBox toggled(bool), QLabel none. JSON positional args are boolean or string as indicated. No enums, geometry or other complex values.
+
+## Peer implementation notes
+
+- The backend is the request sender in v1. The host can initiate notifications while requests are outstanding. Future host requests would need capability negotiation. Match each response by ID and do not send a reply to an event.
+- Register handlers before requesting form.open. Send one UTF-8 object per line, escaping newlines inside strings. A frame may span multiple writes and a single read may contain several frames. No BOM, blank lines, stdout banners or batches. Use the independent [test client](../tests/protocol/client.py) as a reference.
+- Complete initialize and form.open within 10 seconds of process start. After startup, pipeline calls if necessary. Read continuously even while running a handler. Native signal notifications can precede the reply to the property write that caused them. Dialog requests can stay pending while other operations finish. At most one dialog is active.
+- Validate a response against its request. For example {"jsonrpc":"2.0","id":9,"error":{"code":-32602,"message":"Unknown control, property or incompatible value"}} is recoverable. Protocol corruption, non-increasing IDs and overlong frames are fatal. On a closed pipe reject outstanding calls, release resources and exit. The host allows two seconds before killing a nonresponsive child. An unexpected child exit or crash fails the session. Nonzero exit codes propagate where available.
+- [Wire schema](schema/wire.json) describes canonical outgoing objects. Cross-frame sequencing, signal-specific argument types and property compatibility require additional stateful checks. [Examples](fixtures/frames.ndjson) are individual messages, independent of session order.
