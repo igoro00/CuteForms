@@ -115,6 +115,8 @@ export const adapter: LanguageAdapter = {
       binding = added;
       const eventsText = read(project.events);
       const events = JSON.parse(eventsText);
+      if (JSON.stringify(project.bindings) !== JSON.stringify(events.bindings))
+        throw Error("Bindings changed during generation. Reload and retry.");
       events.bindings.push(added);
       project = { ...project, bindings: [...project.bindings, added] };
       parsed = parse(file, text);
