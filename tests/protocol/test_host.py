@@ -37,7 +37,7 @@ class HostTest(unittest.TestCase):
                 elif mode == "dialogs":
                     for title in ["Message probe", "File probe"]:
                         window = find(host.pid, title)
-                        subprocess.run(["xdotool", "key", "--window", window, "Escape"],
+                        subprocess.run(["xdotool", "windowfocus", window, "key", "Escape"],
                                        timeout=3, check=True)
                 _, logs = host.communicate(timeout=16)
             finally:
