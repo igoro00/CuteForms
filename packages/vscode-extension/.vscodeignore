@@ -1,0 +1,7 @@
+**
+!dist/extension.cjs
+!dist/designer.js
+!dist/designer.css
+!dist/LICENSE.typescript
+!package.json
+!README.md

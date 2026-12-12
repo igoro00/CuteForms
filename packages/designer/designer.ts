@@ -1,0 +1,155 @@
+import type { Widget, registry } from "../ui-xml/index.ts";
+
+declare function acquireVsCodeApi(): {postMessage(message: unknown): void};
+const host = acquireVsCodeApi();
+const canvas = document.querySelector<HTMLElement>("#canvas")!;
+const nav = document.querySelector("nav")!;
+const aside = document.querySelector("aside")!;
+const footer = document.querySelector("footer")!;
+const caption = document.querySelector("#caption")!;
+const issues = document.querySelector("#issues")!;
+let version = 0;
+let selected = "";
+let metadata:typeof registry;
+let widgets:Widget[] = [];
+
+function send(action:string, fields = {}) {
+  host.postMessage({action,version,name:selected,...fields});
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(tag:K, parent:HTMLElement, text="") {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  parent.append(item);
+  return item;
+}
+
+function inspect(widget?:Widget) {
+  aside.replaceChildren();
+  if (!widget) {
+    element("h3",aside,"Properties");
+    element("p",aside,"Drag a control onto the form, or click a tool to add it.");
+    element("p",aside,"Select a control to inspect it. Double-click to open its default handler.");
+    return;
+  }
+  element("h3",aside,widget.className);
+  const meta = metadata[widget.className]!;
+  for (const key of ["name","x","y","width","height",...meta.properties] as (keyof Widget)[]) {
+    const row = element("label",aside,key === "name" ? "objectName" : key);
+    const input = element("input",row);
+    input.name = key;
+    const value = widget[key];
+    input.type = typeof value === "boolean" ? "checkbox" : typeof value === "number" ? "number" : "text";
+    input.checked = value === true;
+    input.value = String(value);
+    input.onkeydown = e=>{if(e.key === "Enter") input.blur();};
+    input.onchange = () => {
+      const current = input.type === "checkbox" ? input.checked : input.type === "number" ? input.valueAsNumber : input.value;
+      if (current === value) return;
+      if (key === "name") send("rename",{value:current});
+      else send("update",{patch:{[key]:current}});
+    };
+  }
+  element("h3",aside,"Events");
+  if (meta.signal) element("button",aside,meta.signal + " ↗").onclick=()=>send("handler");
+  else element("p",aside,"No supported signals");
+  element("button",aside,"Delete control").onclick=()=>send("delete");
+}
+
+function place(item:HTMLElement, w:Pick<Widget,"x"|"y"|"width"|"height">) {
+  item.style.left = w.x + "px";
+  item.style.top = w.y + "px";
+  item.style.width = w.width + "px";
+  item.style.height = w.height + "px";
+}
+
+function select(name:string) {
+  selected = name;
+  for (const child of canvas.querySelectorAll<HTMLElement>("[data-widget]")) child.classList.toggle("selected",child.dataset.widget === selected);
+  const widget = widgets.find(w=>w.name===selected);
+  footer.textContent = widget ? widget.name + "   ·   " + widget.width + " × " + widget.height + "   ·   (" + widget.x + ", " + widget.y + ")" : "Absolute positioning   ·   Use Qt Designer for layouts";
+  inspect(widget);
+}
+
+function control(w:Widget) {
+  const item = element("div",canvas);
+  const mark = w.className === "QCheckBox" ? (w.checked ? "☑ " : "☐ ") : "";
+  element("span",item,mark + w.text);
+  const handle = element("i",item);
+  handle.className = "resize";
+  item.dataset.widget = w.name;
+  item.className = "control " + w.className;
+  item.title = w.name + (w.visible ? "" : " (hidden)");
+  item.classList.toggle("muted",!w.enabled);
+  item.classList.toggle("hidden",!w.visible);
+  place(item,w);
+  item.ondblclick = () => {if(metadata[w.className]?.signal) send("handler",{name:w.name});};
+  item.onpointerdown = e=>{
+    if (e.button !== 0) return;
+    select(w.name);
+    const resize = e.target === handle;
+    item.setPointerCapture(e.pointerId);
+    let patch:Partial<Widget> = {};
+    item.onpointermove = move=>{
+      const dx = Math.round(move.clientX-e.clientX);
+      const dy = Math.round(move.clientY-e.clientY);
+      patch = resize ? {width:Math.max(4,w.width+dx),height:Math.max(4,w.height+dy)} :
+        {x:Math.max(0,w.x+dx),y:Math.max(0,w.y+dy)};
+      place(item,{...w,...patch});
+    };
+    item.onpointerup = () => {
+      item.onpointermove = null;
+      if(Object.entries(patch).some(([k,v])=>w[k as keyof Widget]!==v)) send("update",{patch});
+    };
+    item.onpointercancel = () => {item.onpointermove=null; place(item,w);};
+  };
+}
+
+function toolbox() {
+  nav.replaceChildren();
+  for (const className of Object.keys(metadata)) {
+    const tool = element("button",nav,className.slice(1));
+    tool.dataset.tool=className;
+    tool.draggable=true;
+    tool.title=className;
+    tool.ondragstart=e=>e.dataTransfer!.setData("application/x-qtforms",className);
+    tool.onclick=()=>send("add",{className,x:20,y:20+((widgets.length-1)%8)*48});
+  }
+}
+
+canvas.ondragover = e=>e.preventDefault();
+canvas.ondrop = e=>{
+  e.preventDefault();
+  const className = e.dataTransfer!.getData("application/x-qtforms");
+  if (!Object.hasOwn(metadata,className)) return;
+  const rect=canvas.getBoundingClientRect();
+  send("add",{className,x:Math.round(e.clientX-rect.x),y:Math.round(e.clientY-rect.y)});
+};
+canvas.onpointerdown = e=>{if(e.target===canvas) select("");};
+document.addEventListener("keydown",e=>{
+  if (selected && e.key==="Delete" && !(e.target instanceof HTMLInputElement)) send("delete");
+});
+for (const id of ["run","preview"]) document.querySelector<HTMLButtonElement>("#"+id)!.onclick = ()=>send(id);
+window.addEventListener("message",e=>{
+  const data = e.data;
+  if (!data || !Array.isArray(data.widgets) || data.version < version) return;
+  version = data.version;
+  widgets = data.widgets;
+  metadata = data.registry;
+  const [form,...items] = widgets;
+  canvas.replaceChildren();
+  issues.textContent = data.issue || (items.some(w=>!w.editable) ? "Some widgets are preserved but not displayed. Edit them in Qt Designer." : "");
+  canvas.hidden = !form;
+  nav.replaceChildren();
+  caption.textContent = "";
+  if (form) {
+    toolbox();
+    caption.textContent = form.name + "   ·   " + form.width + " × " + form.height;
+    canvas.style.width = form.width+"px";
+    canvas.style.height = form.height+"px";
+    items.filter(w=>w.editable).forEach(control);
+  }
+  const name = data.selection ?? selected;
+  select(items.some(w=>w.name===name) ? name : "");
+});
+send("ready");
