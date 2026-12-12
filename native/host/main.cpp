@@ -72,7 +72,7 @@ class Host : public QObject {
         if (method == "initialize") {
             if (initialized || p["version"] != 1) return error();
             initialized = true;
-            return reply(Object{{"version", 1}, {"capabilities", QJsonArray{"widgets", "dialogs"}}});
+            return reply(Object{{"version", 1}, {"capabilities", QJsonArray{"widgets", "dialogs", "messageBox"}}});
         }
         if (!initialized) return error();
         if (method == "app.quit") {
@@ -92,11 +92,30 @@ class Host : public QObject {
                 dialog = picker;
             } else {
                 if (!p["text"].isString()) return error();
+                const auto kind = p["kind"].toString();
+                QMessageBox::Icon icon = QMessageBox::NoIcon;
+                if (kind == "information") icon = QMessageBox::Information;
+                else if (kind == "warning") icon = QMessageBox::Warning;
+                else if (kind == "error") icon = QMessageBox::Critical;
+                else if (kind == "question") icon = QMessageBox::Question;
+                else if (p.contains("kind")) return error("Unknown message box kind");
                 auto *box = new QMessageBox(form.window());
+                box->setIcon(icon);
                 box->setWindowTitle(title);
                 box->setTextFormat(Qt::PlainText);
                 box->setText(p["text"].toString());
-                connect(box, &QDialog::finished, this, [reply] { reply(); });
+                if (icon == QMessageBox::Question) {
+                    box->setStandardButtons(QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+                    box->setDefaultButton(QMessageBox::Cancel);
+                    box->setEscapeButton(QMessageBox::Cancel);
+                } else box->setStandardButtons(QMessageBox::Ok);
+                connect(box, &QDialog::finished, this, [reply, icon](int choice) {
+                    if (icon == QMessageBox::NoIcon) reply();
+                    else if (icon != QMessageBox::Question) reply("ok");
+                    else if (choice == QMessageBox::Yes) reply("yes");
+                    else if (choice == QMessageBox::No) reply("no");
+                    else reply("cancel");
+                });
                 dialog = box;
             }
             connect(dialog, &QDialog::finished, this, [this] { dialog.clear(); });

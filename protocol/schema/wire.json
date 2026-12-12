@@ -262,6 +262,9 @@
             },
             "text": {
               "type": "string"
+            },
+            "kind": {
+              "enum": ["information", "warning", "error", "question"]
             }
           },
           "required": [

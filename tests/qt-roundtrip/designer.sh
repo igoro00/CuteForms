@@ -50,7 +50,7 @@ import sys
 sys.path.insert(0, "tests/protocol")
 from client import request, response, write, form
 write(request(1, "initialize", {"version":1}))
-response(1, {"version":1, "capabilities":["widgets","dialogs"]})
+response(1, {"version":1, "capabilities":["widgets","dialogs","messageBox"]})
 write(request(2, "form.open", form))
 response(2)
 write(request(3, "widget.get", dict(form, widget="run", property="text")))

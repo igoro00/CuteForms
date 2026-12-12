@@ -4,11 +4,13 @@ Host invocation: qtf-host UI EVENTS PROGRAM [ARGS...] (no arguments for packaged
 Backend stdout and stdin carry JSON-RPC 2.0 objects, LF-delimited UTF-8 (1 MiB maximum excluding LF), no batches. Logs only on stderr. Fatal framing, malformed JSON, unexpected exit or missing handshake within 10 seconds terminates session with failure. Positive increasing integer ids per sender (up to 2^31-1), responses matched by id. Invalid method -32601, invalid params/state -32602, internal -32603. Unknown operations forbidden.
 
 Backend sends requests in order, waiting for each startup response:
-1. initialize {"version":1} -> {"version":1,"capabilities":["widgets","dialogs"]}
+1. initialize {"version":1} -> {"version":1,"capabilities":["widgets","dialogs","messageBox"]}. Ignore unknown capabilities.
 2. form.open {"formId":"main-1"} -> null (registry already ready)
 3. widget.get or widget.set {"formId":"main-1","widget":"btnRun","property":"text"} with additional "value" for set -> current value for get, null for set. enabled, visible bool on all five, checked bool on QCheckBox, text string on all (plain text for QTextEdit).
 4. dialog.openFile {"title":"..."} -> string path or null, dialog.message {"title":"...","text":"..."} -> null.
 5. form.close {"formId":"main-1"} or app.quit {} -> null then EOF. User window close also closes input. Child exits on EOF, host enforces finite termination grace.
+
+With the optional `messageBox` capability, `dialog.message` also accepts `kind`. For `information`, `warning` or `error`, the result is `"ok"` on acknowledgement. For `question`, the buttons return `"yes"`, `"no"` or `"cancel"` (also the default, Escape and window close). Messages use plain text. An unknown kind is invalid (-32602). Omit `kind` to retain the original null result. Do not send a kind to an older host: it may silently ignore the field.
 
 Host sends only event.dispatch notifications as below after open. Handlers execute serially while RPC responses continue asynchronously. Log handler errors on stderr. Fail pending requests on disconnect or 30s timeout (dialogs exempt).
 Example event notification:

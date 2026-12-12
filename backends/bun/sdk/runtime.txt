@@ -45,9 +45,23 @@ export function control(widget: string) {
   };
 }
 
+let supportsMessageBox = false;
+function messageBox<T extends string>(kind: string, choices: readonly T[]) {
+  return async (title: string, text: string): Promise<T> => {
+    if (!supportsMessageBox) throw Error("Update the CuteForms host to use message boxes.");
+    const result = await rpc<T>("dialog.message", { kind, title, text });
+    if (!choices.includes(result)) throw Error("Unexpected message box result");
+    return result;
+  };
+}
+
 export const dialog = {
   openFile: (title = "Open") => rpc<string | null>("dialog.openFile", { title }),
   message: (title: string, text: string) => rpc<void>("dialog.message", { title, text }),
+  information: messageBox("information", ["ok"]),
+  warning: messageBox("warning", ["ok"]),
+  error: messageBox("error", ["ok"]),
+  question: messageBox("question", ["yes", "no", "cancel"]),
 };
 export const quit = () => rpc<void>("app.quit", {});
 export const closeForm = () => rpc<void>("form.close", { formId });
@@ -117,8 +131,9 @@ export async function start(load: () => Promise<{ routes: readonly Route[] }>) {
   const { routes } = await load();
   const pump = receive(routes);
   const ready = async () => {
-    const hello = await rpc<{ version: number }>("initialize", { version: 1 });
+    const hello = await rpc<{ version: number; capabilities?: string[] }>("initialize", { version: 1 });
     if (hello?.version !== 1) throw Error("Incompatible CuteForms host");
+    supportsMessageBox = !!hello.capabilities?.includes("messageBox");
     await rpc<void>("form.open", { formId });
   };
   await Promise.all([pump, ready()]);

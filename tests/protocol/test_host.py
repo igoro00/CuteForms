@@ -35,9 +35,12 @@ class HostTest(unittest.TestCase):
                 if mode == "click":
                     click(host.pid)
                 elif mode == "dialogs":
-                    for title in ["Message probe", "File probe"]:
+                    dialogs = [("Message probe", "Escape"), ("File probe", "Escape")]
+                    dialogs.extend((f"Box {i}", key) for i, key in enumerate(
+                        ["Return", "Return", "Return", "y", "n", "Escape"], 7))
+                    for title, key in dialogs:
                         window = find(host.pid, title)
-                        subprocess.run(["xdotool", "windowfocus", window, "key", "Escape"],
+                        subprocess.run(["xdotool", "windowfocus", window, "key", key],
                                        timeout=3, check=True)
                 _, logs = host.communicate(timeout=16)
             finally:

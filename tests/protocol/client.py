@@ -7,6 +7,7 @@ import time
 form = {"formId": "main-1"}
 output = dict(form, widget="txtOutput", property="text")
 initialize = {"version": 1}
+hello = {"version": 1, "capabilities": ["widgets", "dialogs", "messageBox"]}
 
 
 def request(number, method, params):
@@ -31,7 +32,7 @@ def response(number, result=None, error=None):
 
 def startup():
     write(request(1, "initialize", initialize))
-    response(1, {"version": 1, "capabilities": ["widgets", "dialogs"]})
+    response(1, hello)
     write(request(2, "form.open", form))
     response(2)
 
@@ -79,8 +80,14 @@ if __name__ == "__main__":
         response(3)
         write(request(5, "dialog.openFile", {"title": "File probe"}))
         response(5)
-        write(request(6, "app.quit", {}))
-        response(6)
+        write(request(6, "dialog.message", dict(title="Invalid", text="", kind="other")))
+        response(6, error=-32602)
+        for i, result in enumerate(["ok", "ok", "ok", "yes", "no", "cancel"], 7):
+            kind = {7: "information", 8: "warning", 9: "error"}.get(i, "question")
+            write(request(i, "dialog.message", dict(title=f"Box {i}", text="Czy zapisać?", kind=kind)))
+            response(i, result)
+        write(request(13, "app.quit", {}))
+        response(13)
     elif mode == "ignore-eof":
         write(b"malformed frame\n")
         sys.stdin.buffer.read()
@@ -102,7 +109,7 @@ if __name__ == "__main__":
         write(request(1, "initialize", {"version": 2}))
         response(1, error=-32602)
         write(request(2, "initialize", initialize))
-        response(2, {"version": 1, "capabilities": ["widgets", "dialogs"]})
+        response(2, hello)
         write(request(3, "app.quit", {}))
         response(3)
     else:

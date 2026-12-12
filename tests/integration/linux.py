@@ -22,6 +22,9 @@ CALLBACK = '''
   const dir = process.env.QTF_PROBE!;
   console.log("callback", Bun.version);
   const title = await Bun.file(dir + "/input").text();
+  const { dialog } = await import("./generated/Main.generated");
+  const choice = await dialog.question("Confirm Smoke", title);
+  if (choice !== "cancel") throw Error("Unexpected dialog result: " + choice);
   await Bun.sleep(100);
   await form.btnRun.setText(title);
   await Bun.write(dir + "/result", await form.btnRun.getText());
@@ -95,6 +98,10 @@ def exercise(command, cwd, probe, xy, local=False):
                 text=True, timeout=10).splitlines()[0]
             subprocess.run(["xdotool", "mousemove", "--window", window, *xy,
                             "click", "1"], timeout=3, check=True)
+            question = subprocess.check_output(
+                ["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Confirm Smoke$"],
+                text=True, timeout=6).splitlines()[0]
+            subprocess.run(["xdotool", "windowfocus", question, "key", "Escape"], timeout=3, check=True)
             pid = probe / "pid"
             deadline = time.monotonic() + 8
             while not pid.exists() and time.monotonic() < deadline and process.poll() is None:
