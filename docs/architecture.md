@@ -26,7 +26,7 @@ The Linux x86-64 build uses Debian 13, glibc 2.41 and Qt 6.8.2. X11 via Xvfb was
 
 Publication compiles a minified Bun backend with the runtime embedded. It copies the native host, Main.ui, Main.events.json and notices. No source maps, TypeScript files or separately installed Bun are required. Executable string inspection exposed Main.pushButton1_Click and bundled JavaScript. Assume application logic is recoverable. Keep credentials out of distributions.
 
-The launcher dynamically links system Qt. Choose and comply with the applicable commercial or open-source licenses for the actual modules and deployment. Verify replacement, source, notice and relinking obligations before redistribution. The development package includes the pinned Bun notice and GPL/LGPL texts, with third-party information including JavaScriptCore. The VSIX carries TypeScript, Saxes and xmlchars notices. Original framework licensing remains an owner decision. No public release has been made.
+The launcher dynamically links system Qt. Choose and comply with the applicable commercial or open-source licenses for the actual modules and deployment. Verify replacement, source, notice and relinking obligations before redistribution. The development package includes the pinned Bun notice and GPL/LGPL texts, with third-party information including JavaScriptCore. The VSIX carries TypeScript, Saxes and xmlchars notices. The repository includes the [GNU GPL v3](../LICENSE). No public release has been made.
 
 ## Primary references
 

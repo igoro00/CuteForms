@@ -55,4 +55,4 @@ xvfb-run -a python3 tests/integration/linux.py
 
 The last command requires bubblewrap and user namespaces. [Integration notes](tests/integration/README.md) explain the weaker PATH-only mode. See [status](docs/status.md) for VS Code tests and the specific versions exercised.
 
-CuteForms is an experimental independent project. Release licensing and name availability require review. The [distribution notes](docs/architecture.md) cover Qt, Bun and source visibility.
+CuteForms is an experimental independent project. See [LICENSE](LICENSE) for GPL v3. Third-party distribution terms and name availability require review. The [distribution notes](docs/architecture.md) cover Qt, Bun and source visibility.
