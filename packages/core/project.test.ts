@@ -14,10 +14,10 @@ function fixture() {
   roots.push(root);
   const write = (file: string, value: string) => writeFileSync(join(root, file), value);
   mkdirSync(join(root, "src"));
-  write("src/main.ts", "");
+  write("src/start.ts", "");
   write("src/Main.ts", "");
   const manifest = JSON.stringify({
-    schemaVersion: 1, name: "Hello", version: "0.1.0", backend: "bun", entrypoint: "src/main.ts",
+    schemaVersion: 1, name: "Hello", version: "0.1.0", backend: "bun", entrypoint: "src/start.ts",
     startupForm: "Main", forms: { Main: { ui: "Main.ui", events: "Main.events.json" } },
   });
   const events = JSON.stringify({ schemaVersion: 1, form: "Main.ui", bindings: [
@@ -41,8 +41,8 @@ test("manifest rejects ambiguous form IDs, invalid names, versions and path esca
   for (const bad of [
     manifest.replace('"forms":{', '"forms":{"Ma\\u0069n":{},'),
     manifest.replace("Hello", "../tool"),
-    manifest.replace("src/main.ts", "../src/main.ts"),
-    manifest.replace("src/main.ts", "/etc/passwd"),
+    manifest.replace("src/start.ts", "../src/start.ts"),
+    manifest.replace("src/start.ts", "/etc/passwd"),
     manifest.replace('Version":1', 'Version":2'),
   ]) {
     write("qtforms.json", bad);
@@ -60,4 +60,22 @@ test("invalid binding references yield repairable errors", () => {
     write("Main.events.json", invalid);
     expect(() => loadProject(root)).toThrow(pattern);
   }
+});
+
+import { readFileSync } from "node:fs";
+import { ensureHandler, renameWidget } from "./index.ts";
+
+test("rename stages generated types and events without changing the user source", () => {
+  const { root, write } = fixture();
+  const source = "export async function btnRun_Click(checked: boolean) { console.log(checked); }";
+  write("src/Main.ts", source);
+  renameWidget(root, "btnRun", "btnStart");
+  expect(loadProject(root).bindings[0]).toMatchObject({ widget: "btnStart", handler: "Main.btnRun_Click" });
+  expect(ensureHandler(root, "btnStart", "clicked").created).toBe(false);
+  expect(readFileSync(join(root, "src/Main.ts"), "utf8")).toBe(source);
+  const output = join(root, "src/generated/Main.generated.ts");
+  expect(readFileSync(output, "utf8")).toContain("btnStart");
+  writeFileSync(output, "user code");
+  expect(() => renameWidget(root, "btnStart", "btnBroken")).toThrow();
+  expect(loadProject(root).bindings[0]?.widget).toBe("btnStart");
 });

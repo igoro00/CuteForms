@@ -126,3 +126,145 @@ function textKey(className: string) {
 export function parseUi(xml: string): Widget[] {
   return parse(xml).widgets;
 }
+
+function unsafe(reason: string): never {
+  throw Error(reason + ". Use Qt Designer for this edit");
+}
+
+function validateName(name: string, widgets: Widget[]) {
+  if (typeof name !== "string" || !/^[A-Za-z_]\w*$/.test(name) || name === "__proto__")
+    throw Error("Invalid widget name " + name);
+  if (widgets.some(w => w.name === name)) throw Error("Duplicate widget name " + name);
+}
+
+function checkReferences(elements: Element[], name: string) {
+  for (const element of elements) {
+    if (["sender", "receiver", "tabstop", "zorder"].includes(element.tag) && element.text.trim() === name)
+      unsafe("Widget referenced by " + element.tag);
+    if (element.attrs.name === "buddy" && element.children.some(child => child.text === name))
+      unsafe("Widget referenced by buddy");
+    if (element.attrs.name === "styleSheet" && element.children.some(child => child.text.includes(name)))
+      unsafe("Widget referenced by stylesheet");
+  }
+}
+
+function escape(text: string) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\r", "&#13;");
+}
+
+type Edit = { from: number; to: number; text: string };
+
+function render(xml: string, edits: Edit[]) {
+  for (const { from, to, text } of edits.sort((a, b) => b.from - a.from)) {
+    xml = xml.slice(0, from) + text + xml.slice(to);
+  }
+  parseUi(xml);
+  return xml;
+}
+
+function insert(xml: string, node: Element, text: string): Edit {
+  if (node.openEnd === node.end)
+    return { from: node.end - 2, to: node.end, text: ">" + text + "</" + node.tag + ">" };
+  const at = node.children.find(c => !["property", "attribute"].includes(c.tag))?.start ?? node.closeStart;
+  return { from: at, to: at, text };
+}
+
+const geometry = ["x", "y", "width", "height"] as const;
+
+export function addWidget(xml: string, widget: Widget): string {
+  const { root, widgets, absolute } = parse(xml);
+  if (!absolute) unsafe("Unsupported container or layout");
+  const metadata = registry[widget.className];
+  if (!metadata || typeof widget.className !== "string") unsafe("Unsupported widget");
+  validateName(widget.name, widgets);
+  const fields: Partial<Widget> = { x: widget.x, y: widget.y, width: widget.width, height: widget.height };
+  for (const key of metadata.properties) {
+    const value = widget[key as keyof Widget];
+    if (key === "text" || value !== (key !== "checked")) Object.assign(fields, { [key]: value });
+  }
+  const tag = '<widget class="' + widget.className + '" name="' + widget.name + '"></widget>\n';
+  const position = root.children.find(c => c.tag === "zorder")?.start ?? root.closeStart;
+  const edit = root.end === root.openEnd ? insert(xml, root, tag) : { from: position, to: position, text: tag };
+  return updateWidget(render(xml, [edit]), widget.name, fields);
+}
+
+export function updateWidget(xml: string, name: string, patch: Partial<Widget>): string {
+  const { widgets, elements, nodes } = parse(xml);
+  const index = widgets.findIndex(w => w.name === name);
+  const current = widgets[index];
+  if (!current?.editable) unsafe("Unknown, nested or layout-managed widget " + name);
+  const node = nodes[index]!;
+  const metadata = registry[current.className]!;
+  const edits: Edit[] = [];
+  let additions = "";
+
+  function replaceScalar(element: Element, text: string) {
+    if (element.openEnd === element.end) edits.push(insert(xml, element, text));
+    else {
+      if (xml.slice(element.openEnd, element.closeStart).includes("<")) unsafe("Mixed XML content");
+      edits.push({ from: element.openEnd, to: element.closeStart, text });
+    }
+  }
+
+  const next = { ...current, ...patch };
+  const changed = geometry.filter(key => Object.hasOwn(patch, key));
+  if (changed.length) {
+    for (const key of geometry) {
+      const n = next[key];
+      const min = key === "x" || key === "y" ? -32768 : 1;
+      if (!Number.isInteger(n) || n < min || n > 32767) throw Error("Invalid " + key);
+    }
+    const existing = property(node, "geometry");
+    if (existing) {
+      const rect = existing.children.find(c => c.tag === "rect");
+      for (const key of changed) {
+        const field = rect?.children.find(c => c.tag === key);
+        if (!field) unsafe("Unsupported geometry");
+        replaceScalar(field, String(next[key]));
+      }
+    } else {
+      additions += '<property name="geometry"><rect>' +
+        geometry.map(k => "<" + k + ">" + next[k] + "</" + k + ">").join("") + "</rect></property>\n";
+    }
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (geometry.some(k => k === key)) continue;
+    if (key === "name") {
+      if (next.name === current.name) continue;
+      validateName(next.name, widgets);
+      checkReferences(elements, name);
+      const opening = xml.slice(node.start, node.openEnd);
+      const attr = [...opening.matchAll(/\s+([^\s=]+)\s*=\s*("[^"]*"|'[^']*')/g)].find(m => m[1] === "name");
+      if (!attr) unsafe("Unsupported name attribute");
+      const to = node.start + attr.index! + attr[0].length - 1;
+      edits.push({ from: to - attr[2]!.length + 2, to, text: next.name });
+      continue;
+    }
+    if (!metadata.properties.includes(key)) unsafe("Unsupported property " + key);
+    if (typeof value !== (key === "text" ? "string" : "boolean")) throw Error("Invalid " + key);
+    if (key === "text" && property(node, "html")) unsafe("Rich text");
+    const propName = key === "text" ? textKey(current.className) : key;
+    const existing = property(node, propName);
+    const type = key === "text" ? "string" : "bool";
+    const text = escape(String(value));
+    if (existing) {
+      const field = existing.children.find(c => c.tag === type);
+      if (!field) unsafe("Unsupported " + propName);
+      replaceScalar(field, text);
+    } else {
+      additions += '<property name="' + propName + '"><' + type + ">" + text + "</" + type + "></property>\n";
+    }
+  }
+  if (additions) edits.push(insert(xml, node, additions));
+  return render(xml, edits);
+}
+
+export function deleteWidget(xml: string, name: string): string {
+  const { widgets, nodes, elements } = parse(xml);
+  const index = widgets.findIndex(w => w.name === name);
+  const node = nodes[index];
+  if (!node || !widgets[index]?.editable || node.children.some(c => c.tag !== "property"))
+    unsafe("Only simple absolute widgets may be deleted");
+  checkReferences(elements, name);
+  return xml.slice(0, node.start) + xml.slice(node.end);
+}
