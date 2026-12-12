@@ -17,42 +17,54 @@ Alternatively use **CuteForms: Create Project** in a trusted VS Code window. Cho
 
 Open **forms/Main.ui**. If VS Code shows XML, use **Reopen Editor With → CuteForms Designer**. Drag a LineEdit, PushButton and TextEdit from the toolbox onto separate rows. Change their objectName fields to `input`, `readFile` and `output` respectively. Press Enter after each edit. Set the button text to **Read file**. Drag the lower-right handle to resize the output. Save.
 
-The designer updates `src/generated/Main.generated.ts` from the open form as you edit. For example, drop a Label and `await form.label1.setText("Ready")` is available inside an async function immediately. You don't need to save or create a callback for the label.
+The designer updates `src/generated/Main.generated.ts` from the open form as you edit. For example, drop a Label and `await this.label1.setText("Ready")` is available inside the form class immediately. You don't need to save or create a callback for the label.
 
 Click the empty form or its caption to edit **Window** properties. Set `windowTitle`, `width`, `height` and optional minimum/maximum dimensions. Drag the blue handles at the right, bottom or corner to resize. New limits adjust the starting size if needed. Controls keep their absolute positions. Use **Preview** to check the native window.
 
 ## 3. Double-click and run
 
-Double-click the button. The editor opens the generated function in **src/Main.ts** with the cursor inside its body. Insert these lines there.
+Double-click the button. The editor adds `override async readFile_Click(checked: boolean)` to the `Main` class in **src/Main.ts** and puts the cursor inside its body. Insert these lines there.
 
 ```ts
-const path = await form.input.getText();
+const path = await this.input.getText();
 const text = await Bun.file(path).text();
-await form.output.setText(text);
+await this.output.setText(text);
 ```
+
+Controls, `this.dialog` and `this.quit()` come from the generated `MainForm` base class. Keep application state in ordinary class fields.
 
 Save. Run **CuteForms: Run** from the command palette or use Ctrl+Alt+F5 in the form. Enter `input.txt` in the native window and click **Read file**. The output shows the file contents. A second double-click in the designer reopens the same function and refreshes missing or outdated files in `src/generated`, including after a fresh checkout. The [Reader example](../examples/Reader/src/Main.ts) also handles cancellation and errors.
 
-### Rename a callback
+### Choose your own method name
 
-For new callbacks, use **Rename Symbol** (F2) on the name after `function`, or edit that name directly. Keep the exported ID (`event_1` below) unchanged. The designer uses the ID to find the body even after you rename both the function and its control.
+Replace the `override` with a typed decorator. The binding stays the same, so `Main.events.json` needs no edit.
 
 ```ts
-export const event_1 = async function readDocument(checked: boolean): Promise<void> {
-  const path = await form.input.getText();
-  await form.output.setText(await Bun.file(path).text());
-};
+import { MainForm, events } from "./generated/Main.generated";
+
+export default class Main extends MainForm {
+  @events.readFile.clicked
+  async loadDocument(checked: boolean) {
+    await this.output.setText(await Bun.file(await this.input.getText()).text());
+  }
+}
 ```
 
-Existing `export async function btnRun_Click(...)` declarations still work. To separate the names in an older project, keep the old export: `export const btnRun_Click = async function readDocument(...) { ... };`. No binding file edits are needed.
+TypeScript checks the control, the signal and the parameter types. Keep one handler per event: an override and a decorator for the same event is reported as a conflict. Unknown overrides, unknown decorated events and methods named like a control are errors. Renaming a control in the designer also updates `this.oldName` and `@events.oldName`.
+
+### Window events
+
+Override any of `onLoad()` (before the window appears), `onShown()`, `onResize(width, height)`, `onClosing()` and `onClosed()`. Return `false` from `onClosing()` to keep the window open. `this.close()` asks `onClosing()` first.
+
+Projects created before 0.3 keep their exported functions and continue to work. To migrate, wrap them in `export default class Main extends MainForm`, turn each function into an `override` method of the same name and replace `form.x` with `this.x`.
 
 ### Native message boxes
 
-Add `dialog` to the import in `src/Main.ts`: `import { dialog, form } from "./generated/Main.generated";`. Inside an async callback:
+Inside a handler:
 
 ```ts
-const answer = await dialog.question("Reader", "Clear the output?");
-if (answer === "yes") await form.output.setText("");
+const answer = await this.dialog.question("Reader", "Clear the output?");
+if (answer === "yes") await this.output.setText("");
 ```
 
 `question` returns `"yes"`, `"no"` or `"cancel"` (also Escape or close). `information`, `warning` and `error` take the same two strings and return `"ok"`. `dialog.message` remains available for a plain message. For an older project, reopen the form to refresh the SDK and use the updated host.

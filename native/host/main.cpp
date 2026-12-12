@@ -1,5 +1,6 @@
 #include "form.h"
 #include <QApplication>
+#include <QEvent>
 #include <QDir>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -16,11 +17,15 @@ constexpr int maxFrame = 1024 * 1024;
 class Host : public QObject {
     QProcess child;
     QTimer startup;
+    QTimer closeTimeout;
     Form form;
     QPointer<QDialog> dialog;
     QString uiPath, eventsPath;
     QByteArray buffer;
     bool initialized = false;
+    bool lifecycle = false;
+    bool shown = false;
+    bool deciding = false;
     bool closing = false;
     bool failed = false;
     int lastId = 0;
@@ -30,6 +35,7 @@ class Host : public QObject {
         if (closing) return;
         closing = true;
         startup.stop();
+        closeTimeout.stop();
         if (form.window()) form.window()->hide();
         child.closeWriteChannel();
         QTimer::singleShot(2000, this, [this] {
@@ -52,6 +58,23 @@ class Host : public QObject {
         }
     }
 
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (closing || watched != form.window()) return false;
+        if (event->type() == QEvent::Resize) {
+            send({{"method", "form.resized"}, {"params", Object{
+                {"formId", formId}, {"width", form.window()->width()}, {"height", form.window()->height()}}}});
+        } else if (event->type() == QEvent::Close) {
+            event->ignore();
+            if (!deciding) {
+                deciding = true;
+                if (!dialog) closeTimeout.start();
+                send({{"method", "form.closing"}, {"params", Object{{"formId", formId}}}});
+            }
+            return true;
+        }
+        return false;
+    }
+
     void request(const Object &rpc) {
         auto method = rpc["method"].toString();
         int id = rpc["id"].toInt();
@@ -70,9 +93,12 @@ class Host : public QObject {
         };
 
         if (method == "initialize") {
-            if (initialized || p["version"] != 1) return error();
+            if (initialized || p["version"] != 1 || (p.contains("lifecycle") && !p["lifecycle"].isBool())) return error();
             initialized = true;
-            return reply(Object{{"version", 1}, {"capabilities", QJsonArray{"widgets", "dialogs", "messageBox"}}});
+            lifecycle = p["lifecycle"].toBool();
+            QJsonArray capabilities{"widgets", "dialogs", "messageBox"};
+            if (lifecycle) capabilities.append("lifecycle");
+            return reply(Object{{"version", 1}, {"capabilities", capabilities}});
         }
         if (!initialized) return error();
         if (method == "app.quit") {
@@ -118,12 +144,17 @@ class Host : public QObject {
                 });
                 dialog = box;
             }
-            connect(dialog, &QDialog::finished, this, [this] { dialog.clear(); });
+            closeTimeout.stop();
+            connect(dialog, &QDialog::finished, this, [this] {
+                dialog.clear();
+                if (deciding && !closing) closeTimeout.start();
+            });
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             return dialog->open();
         }
         if (method != "widget.set" && method != "widget.get" &&
-            method != "form.open" && method != "form.close")
+            method != "form.open" && method != "form.close" &&
+            method != "form.show" && method != "form.cancelClose")
             return error("Unknown method", -32601);
         if (p["formId"] != formId) return error();
         if (method == "form.open") {
@@ -138,9 +169,23 @@ class Host : public QObject {
             }
             startup.stop();
             reply();
-            return form.window()->show();
+            if (!lifecycle) form.window()->show();
+            return;
         }
         if (!form.window()) return error();
+        if (method == "form.show") {
+            if (!lifecycle || shown) return error();
+            shown = true;
+            form.window()->show();
+            form.window()->installEventFilter(this);
+            return reply();
+        }
+        if (method == "form.cancelClose") {
+            if (!deciding) return error();
+            deciding = false;
+            closeTimeout.stop();
+            return reply();
+        }
         if (method == "form.close") {
             reply();
             return stop();
@@ -186,7 +231,15 @@ public:
                 QCoreApplication::exit(code > 0 ? code : 1);
             } else QCoreApplication::quit();
         });
-        connect(qApp, &QApplication::lastWindowClosed, this, [this] { stop(); });
+        connect(qApp, &QApplication::lastWindowClosed, this, [this] {
+            if (!lifecycle || shown) stop();
+        });
+        closeTimeout.setSingleShot(true);
+        closeTimeout.setInterval(30000);
+        connect(&closeTimeout, &QTimer::timeout, this, [this] {
+            qCritical("Timed out waiting for close decision");
+            stop(true);
+        });
         connect(&startup, &QTimer::timeout, this, [this] {
             qCritical("Timed out waiting for backend to initialize and open");
             stop(true);

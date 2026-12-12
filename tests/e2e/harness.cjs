@@ -29,23 +29,25 @@ exports.run = async () => {
   await waitFor(()=>vscode.window.activeTextEditor?.document.fileName.endsWith("/src/Main.ts"));
   assert.match(fs.readFileSync(ui.fsPath,"utf8"), /<string>Read file<\/string>/);
   const editor = vscode.window.activeTextEditor;
-  assert.match(editor.document.getText(),/async function onPushButton1Click\(checked: boolean\)/);
-  await waitFor(()=>editor.selection.active.character===2);
+  assert.match(editor.document.getText(),/override async pushButton1_Click\(checked: boolean\)/);
+  await waitFor(()=>editor.selection.active.character===4);
   const callback = [
-    "const path = await form.lineEdit1.getText();",
+    "const path = await this.lineEdit1.getText();",
     "const contents = await Bun.file(path).text();",
-    "await form.textEdit1.setText(contents);",
-    'await Bun.write("result.txt", await form.textEdit1.getText());',
+    "await this.textEdit1.setText(contents);",
+    'await Bun.write("result.txt", await this.textEdit1.getText());',
     'await Bun.sleep(400);',
-    'await (await import("./generated/Main.generated")).quit();'
+    'await this.quit();'
   ].join("\n  ");
   assert(await editor.edit(edit=>edit.insert(editor.selection.active,callback)));
   const binding = path.join(root,"forms/Main.events.json");
   const before = fs.readFileSync(binding,"utf8");
-  const position = editor.document.positionAt(editor.document.getText().indexOf("onPushButton1Click"));
-  const change = await cmd("vscode.executeDocumentRenameProvider",editor.document.uri,position,"readFile");
-  assert(change && await vscode.workspace.applyEdit(change));
-  assert.match(editor.document.getText(),/event_1 = async function readFile\(/);
+  // Choose a custom method name: replace the override with a typed decorator.
+  const text = editor.document.getText();
+  const change = new vscode.WorkspaceEdit();
+  change.replace(editor.document.uri,new vscode.Range(editor.document.positionAt(0),editor.document.positionAt(text.length)),
+    text.replace("{ MainForm }","{ MainForm, events }").replace("override async pushButton1_Click","@events.pushButton1.clicked\n  async readFile"));
+  assert(await vscode.workspace.applyEdit(change));
   assert(await editor.document.save());
   assert.equal(fs.readFileSync(binding,"utf8"),before);
   const saved = editor.document.getText();

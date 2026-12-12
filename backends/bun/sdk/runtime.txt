@@ -66,17 +66,61 @@ export const dialog = {
 export const quit = () => rpc<void>("app.quit", {});
 export const closeForm = () => rpc<void>("form.close", { formId });
 
+export class Form {
+  readonly dialog = dialog;
+  readonly quit = quit;
+  async close() {
+    if (await this.onClosing()) await closeForm();
+  }
+  async onLoad(): Promise<void> {}
+  async onShown(): Promise<void> {}
+  async onResize(width: number, height: number): Promise<void> {}
+  async onClosing(): Promise<boolean> { return true; }
+  async onClosed(): Promise<void> {}
+}
+
+// The generator resolves decorators statically. At runtime a marker must never
+// register a second listener, even if a stale control is disabled during Run.
+export type EventMarker<Args extends unknown[]> = <T extends (...args: Args) => unknown>(
+  method: T, context: ClassMethodDecoratorContext
+) => void;
+export function eventMarkers<T extends object>(): T {
+  const marker = () => {};
+  const signals = new Proxy({}, {get: () => marker});
+  return new Proxy({} as T, {get: () => signals});
+}
+
 type Route = {
   widget: string; handler: string; signal: string;
   invoke: (...args: any[]) => unknown;
 };
 
-async function receive(routes: readonly Route[]) {
+async function receive(routes: readonly Route[], ready: Promise<void>, form?: Form) {
   // Keep the response pump independent of callbacks which may await RPCs.
-  let callbacks = Promise.resolve();
+  let callbacks = ready;
   function dispatch(frame: string) {
     const m = JSON.parse(frame);
     if (m?.jsonrpc !== "2.0") throw Error("Invalid JSON-RPC envelope");
+    if (form && !("id" in m) && m.params?.formId === formId) {
+      if (m.method === "form.resized") {
+        const {width,height} = m.params;
+        if (![width,height].every(n=>Number.isSafeInteger(n) && n>=0)) throw Error("Invalid window size");
+        callbacks = callbacks.then(async () => {
+          try { await form.onResize(width,height); }
+          catch (error) { console.error("onResize", error); }
+        });
+        return;
+      }
+      if (m.method === "form.closing") {
+        callbacks = callbacks.then(async () => {
+          let allow = false;
+          try { allow = await form.onClosing() === true; }
+          catch (error) { console.error("onClosing", error); }
+          if (!disconnected) await rpc<void>(allow ? "form.close" : "form.cancelClose", {formId});
+        });
+        return;
+      }
+    }
     if (m.method === "event.dispatch" && !("id" in m)) {
       const p = m.params;
       const route = routes.find(r => r.handler === p?.handler &&
@@ -125,16 +169,27 @@ async function receive(routes: readonly Route[]) {
   }
 }
 
-export async function start(load: () => Promise<{ routes: readonly Route[] }>) {
+export async function start(load: () => Promise<{ routes: readonly Route[]; instance?: Form }>) {
   // Redirect before importing even the top-level code of user modules.
   Object.assign(globalThis, { console: new Console(process.stderr) });
-  const { routes } = await load();
-  const pump = receive(routes);
+  const { routes, instance } = await load();
+  let opened = false;
   const ready = async () => {
-    const hello = await rpc<{ version: number; capabilities?: string[] }>("initialize", { version: 1 });
+    const hello = await rpc<{ version: number; capabilities?: string[] }>("initialize",
+      instance ? {version:1, lifecycle:true} : {version:1});
     if (hello?.version !== 1) throw Error("Incompatible CuteForms host");
     supportsMessageBox = !!hello.capabilities?.includes("messageBox");
+    if (instance && !hello.capabilities?.includes("lifecycle")) throw Error("Update the CuteForms host for class-based forms.");
     await rpc<void>("form.open", { formId });
+    opened = true;
+    if (instance) {
+      try { await instance.onLoad(); } catch (error) { console.error("onLoad", error); }
+      if (disconnected) return;
+      await rpc<void>("form.show", {formId});
+      try { await instance.onShown(); } catch (error) { console.error("onShown", error); }
+    }
   };
-  await Promise.all([pump, ready()]);
+  const initialized = ready();
+  await Promise.all([receive(routes, initialized, instance), initialized]);
+  if (opened && instance) await instance.onClosed();
 }

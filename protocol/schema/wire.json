@@ -20,6 +20,9 @@
           "properties": {
             "version": {
               "const": 1
+            },
+            "lifecycle": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -83,7 +86,7 @@
           "maximum": 2147483647
         },
         "method": {
-          "const": "form.close"
+          "enum": ["form.close", "form.show", "form.cancelClose"]
         },
         "params": {
           "type": "object",
@@ -316,6 +319,36 @@
         "params"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["jsonrpc", "method", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "jsonrpc": {"const": "2.0"},
+        "method": {"const": "form.closing"},
+        "params": {
+          "type": "object", "required": ["formId"], "additionalProperties": false,
+          "properties": {"formId": {"const": "main-1"}}
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["jsonrpc", "method", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "jsonrpc": {"const": "2.0"},
+        "method": {"const": "form.resized"},
+        "params": {
+          "type": "object", "required": ["formId", "width", "height"], "additionalProperties": false,
+          "properties": {
+            "formId": {"const": "main-1"},
+            "width": {"type": "integer","minimum": 0},
+            "height": {"type": "integer","minimum": 0}
+          }
+        }
+      }
     },
     {
       "type": "object",

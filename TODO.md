@@ -6,7 +6,9 @@
 - [x] **Message boxes from user code.** Native `dialog.information`, `warning`, `error` and `question` with typed results and cancellation. The original `dialog.message` remains available.
 - [x] **Bundle `qtf` with the Linux VSIX.** Ship the CLI, host and preview helper with the extension; resolve them relative to the installed extension. Keep the standalone CLI available. Verify Create → Preview → Run in a fresh profile with no `qtf` on `PATH`, no `QTF_CLI` and no repository checkout. Document Qt and Bun prerequisites separately.
 
-See the [quickstart](docs/quickstart.md#rename-a-callback) for callback, migration and dialog examples.
+- [x] **WinForms-style user code.** `class Main extends MainForm` with `override` handlers, optional typed `@events` decorators and window lifecycle methods.
+
+See the [quickstart](docs/quickstart.md#choose-your-own-method-name) for examples and migration.
 
 ## Error handling follow-up
 

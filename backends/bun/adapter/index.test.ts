@@ -2,7 +2,8 @@ import { test, afterEach, expect } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ensureHandler, generate, syncFormTypes, validate } from "../../../packages/core/index.ts";
+import { ensureHandler, generate, prepareRename, renameWidget, syncFormTypes, validate } from "../../../packages/core/index.ts";
+import { mainSource } from "../codegen/classes.ts";
 import { entrySource } from "./index.ts";
 
 const roots: string[] = [];
@@ -124,6 +125,48 @@ test("renaming a callback preserves its route, body and navigation; ambiguous ex
   expect(read("src/generated/registry.ts")).toBe(registry);
   write("src/Main.ts", renamed + "\nexport { form as event_1 };\n");
   expect(() => validate(root)).toThrow(/Duplicate export/);
+});
+
+test("class forms: override stubs, typed decorators, conflicts and this-references", async () => {
+  const { root, read, write } = fixture();
+  write("src/Main.ts", mainSource);
+  const created = ensureHandler(root, "btnRun");
+  expect(read("src/Main.ts")).toContain("  override async btnRun_Click(checked: boolean): Promise<void> {");
+  expect(ensureHandler(root, "btnRun")).toEqual({ ...created, created: false });
+  // A decorator binds a freely named method without touching the events file by hand.
+  write("src/Main.ts", read("src/Main.ts").replace('import { MainForm }', 'import { MainForm, events }')
+    .replace(/\n}\n$/, `
+  @events.input.textChanged
+  async filterRows(text: string) {
+    await this.label.setText(text);
+  }
+}
+`));
+  generate(root);
+  const bindings = JSON.parse(read("Main.events.json")).bindings;
+  expect(bindings.map((b: { widget: string }) => b.widget)).toEqual(["btnRun", "input"]);
+  expect(read("src/generated/registry.ts")).toContain('handlers["filterRows"].bind(handlers)');
+  const source = read("src/Main.ts");
+  expect(ensureHandler(root, "input").created).toBe(false);
+  expect(read("src/Main.ts")).toBe(source);
+  generate(root);
+  expect(read("Main.events.json")).toBe(JSON.stringify({ schemaVersion: 1, form: "Main.ui", bindings }, null, 2) + "\n");
+  expect(() => renameWidget(root, "label", "status")).toThrow(/update-references/);
+  const plan = prepareRename(root, "input", "query");
+  expect(plan.references).toBe(1);
+  plan.commit(true);
+  expect(read("src/Main.ts")).toContain("@events.query.textChanged");
+  expect(read("src/Main.ts")).toContain("this.label.setText");
+  // Strict tools reject conflicts and typos; Run disables only the conflicting event.
+  const renamed = read("src/Main.ts");
+  write("src/Main.ts", renamed.replace("@events.query.textChanged", "@events.btnRun.clicked"));
+  expect(() => validate(root)).toThrow(/Multiple handlers/);
+  write("src/Main.ts", renamed.replace("@events.query.textChanged", "@events.missing.clicked"));
+  expect(() => validate(root)).toThrow(/Unknown event missing.clicked/);
+  write("src/Main.ts", renamed.replace("btnRun_Click", "btnRun_Clik"));
+  expect(() => validate(root)).toThrow(/Unknown override btnRun_Clik/);
+  write("src/Main.ts", renamed.replace("filterRows", "body"));
+  expect(() => validate(root)).toThrow(/conflicts with a form member/);
 });
 
 test("broken or deleted handlers require explicit repair", () => {

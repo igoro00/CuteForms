@@ -10,7 +10,7 @@ Development runs report invalid links and generate matching host and backend rou
 
 Project schema v1 and event schema v1 live under [protocol/schema](../protocol/schema). Additional semantic checks cover duplicate keys, links, path containment, widget names, signal compatibility, orphan bindings and handler signatures. The TypeScript compiler API checks syntax and supported exported functions. This is a limited binding check. Application authors should still typecheck their business logic. Handler locations are zero-based UTF-16. The Bun adapter generates a typed facade and registry under src/generated. Named exports live in src/Main.ts. The launch module is src/start.ts because the pinned Bun bundler confused main.ts and Main.ts during testing.
 
-New callbacks use a named function expression assigned to an exported constant. The stable export is the registry key. The local name can change freely. Keeping both in one statement avoids a dangling export alias when the user deletes a function. Existing exported function declarations are supported without rewriting user code.
+User code is a class derived from the generated `MainForm`, as in WinForms. Double-click generates an `override` of an empty base method, so a deleted handler leaves valid TypeScript. A method can instead carry a typed `@events.control.signal` decorator to choose its own name. The tooling reads overrides and decorators from the TypeScript AST without running user code. The decorators are no-ops at runtime. The registry dispatches to the instance method resolved at generation time. Older function-export projects remain supported.
 
 ## Execution
 

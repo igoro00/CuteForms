@@ -1,23 +1,12 @@
 import { readFileSync } from "node:fs";
 import { adapter } from "../../backends/bun/adapter/index.ts";
 import { parseUi, registry, updateWidget } from "../ui-xml/index.ts";
-import { bindingIssues, readProject, type Binding, type BindingIssue, type Project } from "./project.ts";
+import { readProject, type Binding, type Project } from "./project.ts";
 
 export { loadProject, readProject, type Project, type Binding, type BindingIssue } from "./project.ts";
 
-function withoutIssues(project: Project, issues: BindingIssue[]) {
-  const disabled = new Set(issues.map(i => i.binding));
-  return { ...project, bindings: project.bindings.filter(b => !disabled.has(b)) };
-}
-
-function inspect(project: Project) {
-  const issues = bindingIssues(project);
-  issues.push(...adapter.handlerIssues(withoutIssues(project, issues)));
-  return { project, issues, active: withoutIssues(project, issues) };
-}
-
 export function inspectProject(root: string) {
-  return inspect(readProject(root));
+  return adapter.inspect(readProject(root));
 }
 
 // A designer draft can be ahead of the .ui on disk. Its typed form is useful
@@ -28,14 +17,14 @@ export function syncFormTypes(root: string, file: string, xml?: string): void {
 }
 
 export function ensureHandler(root: string, widget: string, signal?: string, restore = false) {
-  const { project, issues } = inspectProject(root);
+  const project = readProject(root);
   const target = project.widgets.find(w => w.name === widget);
   if (!target) throw Error("Unknown widget " + widget);
   const signature = registry[target.className]?.signal;
   if (!signature || (signal !== undefined && signal !== signature && signal !== signature.split("(")[0])) {
     throw Error("Unsupported signal on " + widget + (signature ? ". Expected " + signature : ""));
   }
-  return adapter.ensureHandler(project, widget, signature, issues, restore);
+  return adapter.ensureHandler(project, widget, signature, restore);
 }
 
 export function validate(root: string) {
@@ -45,13 +34,17 @@ export function validate(root: string) {
 }
 
 export function prepareRun(root: string) {
-  const { active, issues } = inspectProject(root);
-  adapter.generate(active);
+  const saved = readProject(root);
+  const { project, active, issues } = adapter.inspect(saved);
+  adapter.generate(active, issues.length ? [] : [eventsEdit(saved, project.bindings)], project);
   return { project: active, issues };
 }
 
 export function generate(root: string): void {
-  adapter.generate(validate(root));
+  const saved = readProject(root);
+  const {project, issues} = adapter.inspect(saved);
+  if (issues.length) throw Error(issues.map(i=>i.message).join("\n"));
+  adapter.generate(project, [eventsEdit(saved,project.bindings)]);
 }
 
 function eventsEdit(project: Project, bindings: Binding[]) {
@@ -70,15 +63,18 @@ export function disconnectHandler(root: string, widget: string, signal?: string,
   if (matches.length !== 1 || (expectedHandler !== undefined && matches[0].handler !== expectedHandler))
     throw Error("Expected one matching binding. Check Main.events.json and specify the full signal.");
   const bindings = project.bindings.filter(b => b !== matches[0]);
-  const { active } = inspect({ ...project, bindings });
-  adapter.generate(active, [eventsEdit(project, bindings)]);
+  const result = adapter.inspect({ ...project, bindings });
+  if (result.project.bindings.some(b=>b.widget===widget && b.signal===matches[0].signal))
+    throw Error("Remove the override or decorator in src/Main.ts before disconnecting this event.");
+  adapter.generate(result.active, [eventsEdit(project, bindings)], result.project);
   return { disconnected: matches[0] };
 }
 
 // Keep the logical handler ID stable. Stage the UI and binding alongside the
 // regenerated facade/registry, so on-disk failures use the same rollback path.
 export function prepareRename(root: string, oldName: string, newName: string, reconnect = false) {
-  const project = readProject(root);
+  const saved = readProject(root);
+  const {project} = adapter.inspect(saved);
   const xml = readFileSync(project.ui, "utf8");
   const links = project.bindings.filter(b => b.widget === oldName);
   if (project.bindings.some(b => b.widget === newName))
@@ -93,7 +89,7 @@ export function prepareRename(root: string, oldName: string, newName: string, re
   const bindings = project.bindings.map(b => b.widget === oldName ? { ...b, widget: newName } : b);
   const next = { ...project, widgets: parseUi(after), bindings };
   const source = adapter.renameReferences(project, oldName, newName);
-  const events = eventsEdit(project, bindings);
+  const events = eventsEdit(saved, bindings);
   return {
     references: source.count,
     commit(updateReferences = false) {
@@ -105,8 +101,8 @@ export function prepareRename(root: string, oldName: string, newName: string, re
           readFileSync(project.ui, "utf8") !== xml || readFileSync(project.events, "utf8") !== events.before ||
           readFileSync(source.path, "utf8") !== source.before)
         throw Error("Project changed during rename. Reload and retry.");
-      const { active } = inspect(next);
-      adapter.generate(active, [{ path: project.ui, before: xml, after }, events, source]);
+      const { active } = adapter.inspect(next,source.after);
+      adapter.generate(active, [{ path: project.ui, before: xml, after }, events, source], next);
     },
   };
 }

@@ -3,7 +3,7 @@
   "displayName": "CuteForms",
   "description": "Visual editor for Qt Designer forms with Bun event handlers.",
   "publisher": "cuteforms-local",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "engines": {
     "vscode": "^1.100.0"
   },

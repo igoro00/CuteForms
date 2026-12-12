@@ -2,9 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BindingIssue, Project } from "../../../packages/core/index.ts";
+import { bindingIssues, type BindingIssue, type Project } from "../../../packages/core/project.ts";
 import { registry } from "../../../packages/ui-xml/index.ts";
-import { append, cursor, handlerIssues, parse, renameReferences } from "../codegen/handlers.ts";
+import { append, cursor, handlerIssues, parse, renameReferences, resolveHandler } from "../codegen/handlers.ts";
+import { classSource, discover } from "../codegen/classes.ts";
 import sdk from "../sdk/runtime.txt";
 
 export const entrySource = `import { start } from "./generated/runtime";
@@ -21,7 +22,19 @@ function read(path: string) {
   return readFileSync(path, "utf8");
 }
 
-function generated(project: Project, typesOnly = false): Edit[] {
+function analyze(project: Project, source?: string) {
+  const file = join(project.root,"src","Main.ts");
+  const parsed = parse(file,source ?? read(file));
+  if (parsed.model) project = discover(project,parsed.model);
+  const issues = bindingIssues(project);
+  const active = () => ({...project, bindings:project.bindings.filter(b=>!issues.some(i=>i.binding===b))});
+  issues.push(...handlerIssues(active(),parsed));
+  const methods = Object.fromEntries(active().bindings.map(b =>
+    [b.widget,resolveHandler(parsed,b)?.name?.getText() ?? b.handler.slice(5)]));
+  return {project, active:active(), issues, methods, parsed};
+}
+
+function generated(project: Project, parsed?: ReturnType<typeof parse>, contract = project): Edit[] {
   const controls = project.widgets.filter(w => registry[w.className]).map(w => {
     const keys = registry[w.className].properties.flatMap(p => {
       const suffix = p[0].toUpperCase() + p.slice(1);
@@ -31,18 +44,23 @@ function generated(project: Project, typesOnly = false): Edit[] {
     return "  [" + name + "]: control(" + name + ") as Pick<ReturnType<typeof control>, " +
       keys.map(k => JSON.stringify(k)).join(" | ") + ">,";
   });
-  const form = marker + `import { control } from "./runtime";
+  const form = marker + `import { control, Form, eventMarkers, type EventMarker } from "./runtime";
 export { dialog, quit, closeForm } from "./runtime";
 export const form = {
 ${controls.join("\n")}
 } as const;
-`;
+` + classSource(contract);
   const files: Record<string, string> = { "runtime.ts": sdk, "Main.generated.ts": form };
-  if (!typesOnly) {
-    const routes = project.bindings.map(({ widget, signal, handler }) =>
-      "  { ..." + JSON.stringify({ widget, signal, handler }) +
-      ", invoke: handlers[" + JSON.stringify(handler.slice(5)) + "] },");
-    files["registry.ts"] = marker + `import * as handlers from "../Main";
+  if (parsed) {
+    const routes = project.bindings.map(binding => {
+      const name = parsed.model ? resolveHandler(parsed,binding)!.name!.getText() : binding.handler.slice(5);
+      const invoke = `handlers[${JSON.stringify(name)}]` + (parsed.model ? ".bind(handlers)" : "");
+      return "  { ..." + JSON.stringify(binding) + ", invoke: " + invoke + " },";
+    });
+    const imports = parsed.model ? `import Main from "../Main";
+export const instance = new Main();
+const handlers = instance;` : `import * as handlers from "../Main";`;
+    files["registry.ts"] = marker + `${imports}
 export const routes = [
 ${routes.join("\n")}
 ] as const;
@@ -92,33 +110,37 @@ function apply(project: Project, edits: Edit[]) {
 
 export interface LanguageAdapter {
   id: string;
-  handlerIssues(project: Project): BindingIssue[];
+  inspect(project: Project, source?: string): {
+    project: Project; active: Project; issues: BindingIssue[]; methods: Record<string,string>;
+  };
   renameReferences(project: Project, oldName: string, newName: string): Edit & { count: number };
   generateFormTypes(project: Project): void;
-  generate(project: Project, additionalEdits?: Edit[]): void;
-  ensureHandler(project: Project, widget: string, signal: string, issues: BindingIssue[], restore: boolean): HandlerLocation;
+  generate(project: Project, additionalEdits?: Edit[], contract?: Project): void;
+  ensureHandler(project: Project, widget: string, signal: string, restore: boolean): HandlerLocation;
 }
 
 export const adapter: LanguageAdapter = {
   id: "bun",
-  handlerIssues(project) {
-    const file = join(project.root, "src", "Main.ts");
-    return handlerIssues(project, parse(file, read(file)));
+  inspect(project, source) {
+    const {project: effective, active, issues, methods} = analyze(project,source);
+    return {project:effective, active, issues, methods};
   },
   renameReferences(project, oldName, newName) {
     const file = join(project.root, "src", "Main.ts");
     return renameReferences(file, read(file), oldName, newName);
   },
   generateFormTypes(project) {
-    apply(project, generated(project, true));
+    apply(project, generated(project));
   },
-  generate(project, additionalEdits = []) {
-    apply(project, [...generated(project), ...additionalEdits]);
+  generate(project, additionalEdits = [], contract = project) {
+    const file = join(project.root,"src","Main.ts");
+    const parsed = parse(file,additionalEdits.find(e=>e.path===file)?.after ?? read(file));
+    apply(project, [...generated(project, parsed, contract), ...additionalEdits]);
   },
-  ensureHandler(project, widget, signal, issues, restore) {
+  ensureHandler(saved, widget, signal, restore) {
+    let {project, parsed, issues} = analyze(saved);
     const file = join(project.root, "src", "Main.ts");
-    const before = read(file);
-    let parsed = parse(file, before);
+    const before = parsed.source.text;
     let binding = project.bindings.find(b => b.widget === widget && b.signal === signal);
     const problem = issues.find(i => i.binding === binding);
     if (restore && problem?.kind !== "missing") throw Error("Only a missing callback can be recreated.");
@@ -130,13 +152,7 @@ export const adapter: LanguageAdapter = {
       const { text, binding: added } = append(project, widget, signal, parsed, binding?.handler);
       if (!binding) {
         binding = added;
-        const eventsText = read(project.events);
-        const events = JSON.parse(eventsText);
-        if (JSON.stringify(project.bindings) !== JSON.stringify(events.bindings))
-          throw Error("Bindings changed during generation. Reload and retry.");
-        events.bindings.push(added);
         project = { ...project, bindings: [...project.bindings, added] };
-        edits.push({ path: project.events, before: eventsText, after: JSON.stringify(events, null, 2) + "\n" });
       }
       parsed = parse(file, text);
       edits.push({ path: file, before, after: text });
@@ -146,10 +162,18 @@ export const adapter: LanguageAdapter = {
     const invalid = new Map(handlerIssues(validTargets, parsed).map(i => [i.binding, i.message]));
     if (invalid.has(binding)) throw Error(invalid.get(binding));
     const active = { ...project, bindings: validTargets.bindings.filter(b => !invalid.has(b)) };
+    if (project.bindings.length !== saved.bindings.length) {
+      const eventsText = read(project.events);
+      const events = JSON.parse(eventsText);
+      if (JSON.stringify(saved.bindings) !== JSON.stringify(events.bindings))
+        throw Error("Bindings changed during generation. Reload and retry.");
+      events.bindings = project.bindings.filter(b=>saved.bindings.includes(b) || active.bindings.includes(b));
+      edits.push({ path: project.events, before: eventsText, after: JSON.stringify(events, null, 2) + "\n" });
+    }
     // A checkout omits src/generated, and the form may have changed since
     // this handler was bound. Only stage generated files whose bytes differ.
-    apply(project, [...generated(active), ...edits]);
-    const { line, character } = cursor(parsed, binding.handler);
+    apply(project, [...generated(active, parsed, project), ...edits]);
+    const { line, character } = cursor(parsed, binding);
     return { file, line, column: character, created };
   },
 };

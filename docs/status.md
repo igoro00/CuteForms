@@ -2,9 +2,18 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Class-based forms (2026-12-13)
+
+New projects use `export default class Main extends MainForm` (WinForms style). Double-click generates an `override` of an empty generated base method; a typed `@events.control.signal` decorator lets a method keep its own name. Window lifecycle: `onLoad`, `onShown`, `onResize`, `onClosing` (veto) and `onClosed`, negotiated as the optional `lifecycle` capability of wire v1. Function-export projects keep working. See the [quickstart](quickstart.md#choose-your-own-method-name).
+
+- PASS on Arch: `bun run typecheck`, `bun run test` (30 tests, 200 assertions; class test covers override navigation, decorator discovery and registry, idempotent generation, `this.`/`@events.` rename with consent, conflicts, unknown events and overrides, member name clashes), CTest 2/2, `tests/protocol/test_host.py` 7/7 and the official Designer round trip.
+- PASS: strict `tsc` on a scaffolded project accepted `override` with `--noImplicitOverride` and decorators, rejected a decorator with the wrong parameter type; `bun build --compile` succeeded.
+- PASS: `tests/integration/linux.py` ran a class form through the real host: `onLoad` before show, override callback with file read, dialog cancellation and widget update, first close vetoed by `onClosing`, second accepted, rename updating `this.btnRun`, degraded run, restore and isolated publication without Bun.
+- PASS: installed VSIX tests on VS Code 1.100.3 and 1.150.0 (override generation, navigation, rename, reconnect, restore, disconnect, preview). Reader E2E on 1.150.0 replaced the generated override with `@events.pushButton1.clicked async readFile` before the first run (8.981 s to first callback); binding file unchanged; repeat navigation, Designer round trip, rerun and published callback passed.
+
 ## Callback names and native message boxes (2026-12-12)
 
-New callbacks use a stable `event_N` export and a separately editable function name in one declaration. This replaces the proposed two-statement alias so deleting a callback cannot leave a dangling export. Old declarations still work. Wire v1 adds an optional `messageBox` capability and `kind` parameter, with the original plain message behavior preserved. See [examples](quickstart.md#rename-a-callback).
+New callbacks use a stable `event_N` export and a separately editable function name in one declaration. This replaces the proposed two-statement alias so deleting a callback cannot leave a dangling export. Old declarations still work. Wire v1 adds an optional `messageBox` capability and `kind` parameter, with the original plain message behavior preserved. Superseded by class-based forms above.
 
 - PASS on Arch: `bun run typecheck`, `bun run test` (29 tests, 180 assertions), strict compilation of generated Reader and dialog result types, native build, VSIX packaging and the official Designer round trip with QUiLoader.
 - PASS: `tests/protocol/test_host.py` (7/7) exercised public Qt dialogs, including information, warning, error, yes, no, cancellation, invalid kind and a concurrent property read. `tests/integration/linux.py` verified Bun `dialog.question` cancellation, file reads and widget updates in normal and degraded runs and an isolated publication without system Bun.

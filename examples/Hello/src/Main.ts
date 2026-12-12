@@ -1,7 +1,9 @@
-import { form } from "./generated/Main.generated";
+import { MainForm } from "./generated/Main.generated";
 
-let clicks = 0;
+export default class Main extends MainForm {
+  private clicks = 0;
 
-export async function btnRun_Click(checked: boolean): Promise<void> {
-  await form.btnRun.setText(`Bun ${Bun.version} · ${++clicks}`);
+  override async btnRun_Click(checked: boolean): Promise<void> {
+    await this.btnRun.setText(`Bun ${Bun.version} · ${++this.clicks}`);
+  }
 }

@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { entrySource } from "../../backends/bun/adapter/index.ts";
+import { mainSource } from "../../backends/bun/codegen/classes.ts";
 import { generate } from "../core/index.ts";
 
 function form(name: string, empty: boolean): string {
@@ -46,7 +47,7 @@ export function createProject(root: string, options: { empty?: boolean } = {}): 
   json("forms/Main.events.json", { schemaVersion: 1, form: "Main.ui", bindings: [] });
   file("forms/Main.ui", form(name, options.empty ?? false));
   file("src/start.ts", entrySource);
-  file("src/Main.ts", 'import { form } from "./generated/Main.generated";\n');
+  file("src/Main.ts", mainSource);
   json("package.json", {
     name: name.toLowerCase(), private: true, type: "module", devDependencies: { "@types/bun": "1.3.5" },
   });

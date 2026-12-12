@@ -19,7 +19,7 @@ exports.run=async function() {
   const main=await vscode.workspace.openTextDocument(source);
   const mainEditor=await vscode.window.showTextDocument(main, {preview:false});
   const end=main.positionAt(main.getText().length);
-  assert(await mainEditor.edit(edit=>edit.insert(end,"form.label1.")));
+  assert(await mainEditor.edit(edit=>edit.insert(end,"new Main().label1.")));
   await open();
   const doc=await vscode.workspace.openTextDocument(ui);
   const generated=root.fsPath+"/src/generated/Main.generated.ts";
@@ -35,11 +35,11 @@ exports.run=async function() {
   assert.match(liveTypes,/\["label1"\].*"setText"/);
   assert.equal(readFileSync(events,"utf8"),originalEvents);
   assert.equal(readFileSync(source.fsPath,"utf8"),originalSource);
-  assert.equal(main.getText(),originalSource+"form.label1.");
+  assert.equal(main.getText(),originalSource+"new Main().label1.");
   const cursor=main.positionAt(main.getText().length);
   const completions=await cmd("vscode.executeCompletionItemProvider",source,cursor,".");
   assert(completions.items.some(item=>(item.label.label??item.label)==="setText"),
-    "Expected TypeScript completion for form.label1.setText before saving the form");
+    "Expected TypeScript completion for label1.setText before saving the form");
   const cleanup=new vscode.WorkspaceEdit();
   cleanup.delete(source,new vscode.Range(end,cursor));
   assert(await vscode.workspace.applyEdit(cleanup));
@@ -93,9 +93,9 @@ exports.run=async function() {
   await mouse("handler");
   const editor=vscode.window.activeTextEditor;
   assert.equal(editor?.document.fileName,source.fsPath);
-  assert.match(editor.document.getText(),/export const event_1 = async function onPushButton1Click\(checked: boolean\)/);
-  assert.equal(editor.selection.active.character,2);
-  assert(await editor.edit(edit=>edit.insert(editor.selection.active,"console.log('body'); await form.pushButton1.setText('ok');")));
+  assert.match(editor.document.getText(),/  override async pushButton1_Click\(checked: boolean\): Promise<void> \{/);
+  assert.equal(editor.selection.active.character,4);
+  assert(await editor.edit(edit=>edit.insert(editor.selection.active,"console.log('body'); await this.pushButton1.setText('ok');")));
   await open();
   await mouse("handler");
   assert(editor.document.isDirty);
@@ -113,19 +113,19 @@ exports.run=async function() {
   const renamed=readFileSync(ui.fsPath,"utf8");
   assert.match(renamed,/name="renamedButton"/);
   assert.match(readFileSync(root.fsPath+"/forms/Main.events.json","utf8"),/renamedButton/);
-  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("form.pushButton1","form.renamedButton"));
+  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("this.pushButton1","this.renamedButton"));
   writeFileSync(ui.fsPath,renamed.replace("renamedButton","external"));
   await pause(2000);
   assert.match(vscode.languages.getDiagnostics(ui).map(d=>d.message).join(" "),/orphan/i);
   assert(readFileSync(generated,"utf8").includes('["external"]'));
   await mouse("reconnect");
-  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("form.pushButton1","form.external"));
+  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("this.pushButton1","this.external"));
   assert.equal(vscode.languages.getDiagnostics(ui).length,0);
   async function removeCallback() {
     const sourceDoc=await vscode.workspace.openTextDocument(source);
     const change=new vscode.WorkspaceEdit();
     const text=sourceDoc.getText();
-    change.delete(source,new vscode.Range(sourceDoc.positionAt(text.indexOf("export const event_1")),sourceDoc.positionAt(text.length)));
+    change.delete(source,new vscode.Range(sourceDoc.positionAt(text.indexOf("  override async")),sourceDoc.positionAt(text.lastIndexOf("}"))));
     assert(await vscode.workspace.applyEdit(change));
     assert(await sourceDoc.save());
     await pause(300);
@@ -134,7 +134,7 @@ exports.run=async function() {
   await removeCallback();
   await mouse("restore");
   assert.equal(vscode.window.activeTextEditor.document.fileName,source.fsPath);
-  assert.match(readFileSync(source.fsPath,"utf8"),/event_1 = async function onExternalClick\(checked: boolean\)/);
+  assert.match(readFileSync(source.fsPath,"utf8"),/override async pushButton1_Click\(checked: boolean\)/);
   await open();
   await removeCallback();
   const beforeDisconnect=readFileSync(source.fsPath,"utf8");

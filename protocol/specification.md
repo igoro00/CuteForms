@@ -12,7 +12,15 @@ Backend sends requests in order, waiting for each startup response:
 
 With the optional `messageBox` capability, `dialog.message` also accepts `kind`. For `information`, `warning` or `error`, the result is `"ok"` on acknowledgement. For `question`, the buttons return `"yes"`, `"no"` or `"cancel"` (also the default, Escape and window close). Messages use plain text. An unknown kind is invalid (-32602). Omit `kind` to retain the original null result. Do not send a kind to an older host: it may silently ignore the field.
 
-Host sends only event.dispatch notifications as below after open. Handlers execute serially while RPC responses continue asynchronously. Log handler errors on stderr. Fail pending requests on disconnect or 30s timeout (dialogs exempt).
+### Optional form lifecycle
+
+The backend may request `"lifecycle":true` in `initialize`. A supporting host then appends `"lifecycle"` to its capabilities. Only in this negotiated mode:
+
+- `form.open` loads the hidden form and enables widget and dialog RPCs. The backend runs its load callback, then requests `form.show {"formId":"main-1"}` once. The host shows the window and replies null. The backend runs its shown callback before processing queued events.
+- The host notifies `form.resized {"formId":"main-1","width":640,"height":480}` on subsequent resizes (logical pixels), and `form.closing {"formId":"main-1"}` on user close. The window stays responsive while the backend decides. Repeated close requests coalesce. Reply via a new `form.close` request to accept or `form.cancelClose {"formId":"main-1"}` to veto (null result). A stalled decision fails the session after 30 seconds, excluding time in dialogs.
+- `app.quit` remains unconditional. EOF signals closed; final backend cleanup cannot call widgets and shares the normal shutdown grace period.
+
+Host sends event.dispatch notifications as below after open. Handlers execute serially while RPC responses continue asynchronously. Log handler errors on stderr. Fail pending requests on disconnect or 30s timeout (dialogs exempt).
 Example event notification:
 
 ```json

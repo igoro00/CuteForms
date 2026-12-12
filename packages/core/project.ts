@@ -5,7 +5,7 @@ import { parseUi, registry, type Widget } from "../ui-xml/index.ts";
 export type Binding = { widget: string; signal: string; handler: string };
 export type BindingIssue = {
   binding: Binding;
-  kind: "orphan" | "signal" | "missing" | "signature";
+  kind: "orphan" | "signal" | "missing" | "signature" | "conflict";
   message: string;
 };
 export type Project = {

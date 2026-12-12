@@ -22,13 +22,24 @@ CALLBACK = '''
   const dir = process.env.QTF_PROBE!;
   console.log("callback", Bun.version);
   const title = await Bun.file(dir + "/input").text();
-  const { dialog } = await import("./generated/Main.generated");
-  const choice = await dialog.question("Confirm Smoke", title);
+  const choice = await this.dialog.question("Confirm Smoke", title);
   if (choice !== "cancel") throw Error("Unexpected dialog result: " + choice);
   await Bun.sleep(100);
-  await form.btnRun.setText(title);
-  await Bun.write(dir + "/result", await form.btnRun.getText());
+  await this.btnRun.setText(title);
+  await Bun.write(dir + "/result", await this.btnRun.getText());
   await Bun.write(dir + "/pid", String(process.pid));
+'''
+# Lifecycle: load before show, and veto the first user close.
+MEMBERS = '''
+  private closeAttempts = 0;
+  override async onLoad() {
+    await Bun.write(process.env.QTF_PROBE! + "/loaded", "1");
+  }
+  override async onClosing() {
+    if (this.closeAttempts++) return true;
+    await Bun.write(process.env.QTF_PROBE! + "/vetoed", "1");
+    return false;
+  }
 '''
 
 
@@ -108,8 +119,14 @@ def exercise(command, cwd, probe, xy, local=False):
                 time.sleep(0.05)
             assert pid.exists(), "Bun callback did not finish"
             assert (probe / "result").read_text() == title
+            assert (probe / "loaded").exists()
             backend = Path("/proc", pid.read_text())
             assert backend.exists()
+            close_window(window)
+            deadline = time.monotonic() + 5
+            while not (probe / "vetoed").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert (probe / "vetoed").exists() and process.poll() is None, "close not vetoed"
             close_window(window)
             _, logs = process.communicate(timeout=6)
             assert process.returncode == 0 and "callback" in logs and "user module loaded" in logs, logs
@@ -132,7 +149,8 @@ def run(root, local):
     line = location["line"]
     col = location["column"]
     lines[line] = lines[line][:col] + CALLBACK + lines[line][col:]
-    path.write_text('console.log("user module loaded");\n' + "".join(lines))
+    source = "".join(lines).replace("extends MainForm {\n", "extends MainForm {" + MEMBERS, 1)
+    path.write_text('console.log("user module loaded");\n' + source)
     saved = path.read_bytes()
     assert not cli(project, "handler", "ensure", "Main", "btnRun", "clicked")["created"]
     assert path.read_bytes() == saved
@@ -145,14 +163,14 @@ def run(root, local):
     exercise([CLI, "run"], project, root / "source probe", xy)
     rename = cli(project, "widget", "rename", "Main", "btnRun", "readFile", "--update-references")
     assert rename["references"] == 2
-    assert path.read_bytes() == saved.replace(b"form.btnRun", b"form.readFile")
+    assert path.read_bytes() == saved.replace(b"this.btnRun", b"this.readFile")
     # Keep one healthy callback, one deleted function and one external orphan.
     ui = project / "forms/Main.ui"
     form = ET.parse(ui)
     ET.SubElement(form.find("widget"), "widget", {"class":"QPushButton", "name":"other"})
     form.write(ui, encoding="utf-8")
     cli(project, "handler", "ensure", "Main", "other")
-    path.write_bytes(saved.replace(b"form.btnRun", b"form.readFile"))
+    path.write_bytes(saved.replace(b"this.btnRun", b"this.readFile"))
     events = project / "forms/Main.events.json"
     data = json.loads(events.read_text())
     data["bindings"].append({"widget":"deleted","signal":"clicked(bool)","handler":"Main.deleted_Click"})

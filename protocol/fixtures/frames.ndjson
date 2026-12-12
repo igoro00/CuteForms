@@ -3,3 +3,8 @@
 {"jsonrpc":"2.0","id":42,"result":null}
 {"jsonrpc":"2.0","id":43,"method":"dialog.message","params":{"kind":"question","title":"Reader","text":"Close this file?"}}
 {"jsonrpc":"2.0","id":43,"result":"cancel"}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"version":1,"lifecycle":true}}
+{"jsonrpc":"2.0","id":3,"method":"form.show","params":{"formId":"main-1"}}
+{"jsonrpc":"2.0","method":"form.resized","params":{"formId":"main-1","width":600,"height":400}}
+{"jsonrpc":"2.0","method":"form.closing","params":{"formId":"main-1"}}
+{"jsonrpc":"2.0","id":4,"method":"form.cancelClose","params":{"formId":"main-1"}}

@@ -1,6 +1,7 @@
 import ts from "typescript";
-import type { BindingIssue, Project } from "../../../packages/core/index.ts";
+import type { Binding, BindingIssue, Project } from "../../../packages/core/index.ts";
 import { registry } from "../../../packages/ui-xml/index.ts";
+import { appendOverride, candidates, formClass } from "./classes.ts";
 
 export function parse(file: string, text: string) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -44,7 +45,12 @@ export function parse(file: string, text: string) {
       }
     }
   }
-  return { source, names, functions, program };
+  return { source, names, functions, program, model: formClass(source) };
+}
+
+export function resolveHandler(parsed: ReturnType<typeof parse>, binding: Binding) {
+  if (parsed.model) return candidates(parsed.model, binding)[0];
+  return parsed.functions.get(binding.handler.slice(5));
 }
 
 export function handlerIssues(project: Project, parsed: ReturnType<typeof parse>): BindingIssue[] {
@@ -52,10 +58,15 @@ export function handlerIssues(project: Project, parsed: ReturnType<typeof parse>
   for (const binding of project.bindings) {
     const { widget, handler } = binding;
     const name = /^Main\.([A-Za-z_][A-Za-z_0-9]*)$/.exec(handler)?.[1];
-    const fn = name && parsed.functions.get(name);
+    const fn = name && resolveHandler(parsed,binding);
+    if (parsed.model && candidates(parsed.model,binding).length > 1) {
+      issues.push({binding,kind:"conflict",
+        message:`Multiple handlers for ${widget}.${binding.signal}. Keep one override or one decorated method.`});
+      continue;
+    }
     if (!fn) {
       issues.push({ binding, kind: "missing",
-        message: `Missing handler ${handler} for ${widget}. Restore its export in src/Main.ts or disconnect this event.` });
+        message: `Missing handler ${handler} for ${widget}. Restore it in src/Main.ts or disconnect this event.` });
       continue;
     }
     const params = metadata(project, widget).params;
@@ -71,7 +82,7 @@ export function handlerIssues(project: Project, parsed: ReturnType<typeof parse>
 // Only touch references to the imported form symbol. Similar-looking strings,
 // comments, local variables shadowing the import and handler names are unrelated.
 export function renameReferences(file: string, before: string, oldName: string, newName: string) {
-  const { source, program } = parse(file, before);
+  const { source, program, model } = parse(file, before);
   const checker = program.getTypeChecker();
   const forms = new Set<ts.Symbol>();
   for (const statement of source.statements) {
@@ -81,14 +92,23 @@ export function renameReferences(file: string, before: string, oldName: string, 
     if (!imports || !ts.isNamedImports(imports)) continue;
     for (const item of imports.elements) {
       const symbol = checker.getSymbolAtLocation(item.name);
-      if (symbol && (item.propertyName ?? item.name).text === "form") forms.add(symbol);
+      if (symbol && ["form","events"].includes((item.propertyName ?? item.name).text)) forms.add(symbol);
     }
   }
   const edits: { start: number; end: number; text: string }[] = [];
+  function formThis(node: ts.Node) {
+    if (!model || node.kind !== ts.SyntaxKind.ThisKeyword) return false;
+    for (let parent = node.parent; parent; parent = parent.parent) {
+      if (parent.parent === model.node)
+        return !ts.canHaveModifiers(parent) || !ts.getModifiers(parent)?.some(m=>m.kind === ts.SyntaxKind.StaticKeyword);
+      if (ts.isClassLike(parent) || ts.isFunctionLike(parent) && !ts.isArrowFunction(parent)) return false;
+    }
+    return false;
+  }
   function visit(node: ts.Node) {
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
       const symbol = checker.getSymbolAtLocation(node.expression);
-      if (symbol && forms.has(symbol)) {
+      if (symbol && forms.has(symbol) || formThis(node.expression)) {
         const key = ts.isPropertyAccessExpression(node) ? node.name : node.argumentExpression;
         if (ts.isPropertyAccessExpression(node) && node.name.text === oldName)
           edits.push({ start: key.getStart(source), end: key.end, text: newName });
@@ -114,6 +134,7 @@ function metadata(project: Project, widget: string) {
 export function append(project: Project, widget: string, signal: string, parsed: ReturnType<typeof parse>, restore?: string) {
   const meta = metadata(project, widget);
   if (signal !== meta.signal || !/^[A-Za-z_]\w*$/.test(widget)) throw Error("Invalid event target");
+  if (parsed.model) return appendOverride(project, widget, signal, parsed.model, restore);
   const suffix = signal.startsWith("clicked") ? "Click" : signal.startsWith("toggled") ? "Toggled" : "TextChanged";
   const base = "on" + widget[0].toUpperCase() + widget.slice(1) + suffix;
   const reserved = new Set(project.bindings.map(b => b.handler));
@@ -141,8 +162,8 @@ export function append(project: Project, widget: string, signal: string, parsed:
   return { text, binding: { widget, signal, handler: "Main." + id } };
 }
 
-export function cursor(parsed: ReturnType<typeof parse>, handler: string) {
-  const body = parsed.functions.get(handler.slice(5))!.body!;
+export function cursor(parsed: ReturnType<typeof parse>, binding: Binding) {
+  const body = resolveHandler(parsed,binding)!.body!;
   const text = parsed.source.text;
   let offset = body.getStart() + 1;
   offset += /^(?:[ \t]*\r?\n)?[ \t]*/.exec(text.slice(offset))![0].length;
