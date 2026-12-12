@@ -1,0 +1,55 @@
+import { expect, test } from "bun:test";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+test("Bun handles split UTF-8 frames, log isolation and two serial async callbacks", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "qtf sdk "));
+  copyFileSync(join(import.meta.dir, "runtime.txt"), join(cwd, "runtime.ts"));
+  writeFileSync(join(cwd, "main.ts"), `
+    import { start, control } from "./runtime";
+    await start(async () => {
+      console.log("ordinary log");
+      const output = control("output");
+      return {routes:[{ widget:"btnRun", signal:"clicked(bool)", handler:"Main.btnRun_Click",
+        invoke: async (checked: boolean) => {
+          const value = await output.getText();
+          await output.setText(checked + value);
+        }
+      }]};
+    });
+  `);
+  const child = Bun.spawn([process.execPath, "main.ts"], { cwd, stdin: "pipe", stderr: "pipe" });
+  const errors = new Response(child.stderr).text();
+  const reader = child.stdout.getReader();
+  function send(data: string | Buffer) { child.stdin.write(data); child.stdin.flush(); }
+  async function request(method: string) {
+    const message = JSON.parse(new TextDecoder().decode((await reader.read()).value));
+    expect(message.method).toBe(method);
+    return message;
+  }
+  const reply = (id: number, result: unknown) =>
+    JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n";
+  try {
+    send(reply((await request("initialize")).id, { version: 1 }));
+    const event = JSON.stringify({ jsonrpc: "2.0", method: "event.dispatch",
+      params: { formId: "main-1", widget: "btnRun", signal: "clicked(bool)",
+        handler: "Main.btnRun_Click", args: [false] } }) + "\n";
+    send(reply((await request("form.open")).id, null) + event + event);
+    for (let i = 0; i < 2; i++) {
+      const frame = Buffer.from(reply((await request("widget.get")).id, "🌳"));
+      const split = frame.indexOf("🌳") + 1;
+      send(frame.subarray(0, split));
+      send(frame.subarray(split));
+      const message = await request("widget.set");
+      expect(message.params.value).toBe("false🌳");
+      send(reply(message.id, null));
+    }
+    child.stdin.end();
+    expect(await child.exited).toBe(0);
+    expect(await errors).toContain("ordinary log");
+  } finally {
+    child.kill();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});
