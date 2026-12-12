@@ -145,10 +145,10 @@ test("reconnect an external rename, preserve the handler ID, refuse unsafe callb
 
 test("generating an unrelated callback never claims a missing handler's logical ID", () => {
   const { root, events, write } = fixture();
-  write("Main.events.json", events.replace('"btnRun"', '"gone"'));
+  write("Main.events.json", events.replace('"btnRun"', '"gone"').replace("Main.btnRun_Click", "Main.event_1"));
   expect(ensureHandler(root,"btnRun").created).toBe(true);
   const { active, issues } = inspectProject(root);
-  expect(active.bindings.map(b => b.handler)).toEqual(["Main.btnRun_Click2"]);
-  expect(issues[0].binding.handler).toBe("Main.btnRun_Click");
+  expect(active.bindings.map(b => b.handler)).toEqual(["Main.event_2"]);
+  expect(issues[0].binding.handler).toBe("Main.event_1");
   expect(issues[0].kind).toBe("orphan");
 });

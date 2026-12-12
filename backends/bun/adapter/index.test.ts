@@ -32,14 +32,14 @@ function fixture() {
 
 test("collision-safe, idempotent navigation inside user code; stable generated files", () => {
   const { root, read, write } = fixture();
-  const old = read("src/Main.ts") + "const btnRun_Click = '🌳';\r\n";
+  const old = read("src/Main.ts") + "const onBtnRunClick = '🌳', event_1 = 1;\r\n";
   write("src/Main.ts", old);
   const first = ensureHandler(root, "btnRun", "clicked");
   expect(first.created).toBe(true);
   const source = read("src/Main.ts");
   expect(source.startsWith(old)).toBe(true);
-  expect(source).toContain("btnRun_Click2(checked: boolean)");
-  expect(source.split("\r\n").at(-2)).toBe("}");
+  expect(source).toContain("export const event_2 = async function onBtnRunClick2(checked: boolean)");
+  expect(source.split("\r\n").at(-2)).toBe("};");
   const edited = source.replace("  \r\n}", "  await form.btnRun.setText('ok');\r\n}");
   write("src/Main.ts", edited);
   const again = ensureHandler(root, "btnRun");
@@ -48,8 +48,8 @@ test("collision-safe, idempotent navigation inside user code; stable generated f
   expect(read("src/Main.ts")).toEqual(edited);
   expect(validate(root).bindings).toHaveLength(1);
   for (const widget of ["check", "input", "body"]) ensureHandler(root, widget);
-  expect(read("src/Main.ts")).toContain("input_TextChanged(text: string)");
-  expect(read("src/Main.ts")).toContain("body_TextChanged()");
+  expect(read("src/Main.ts")).toContain("onInputTextChanged(text: string)");
+  expect(read("src/Main.ts")).toContain("onBodyTextChanged()");
   const files = () => readdirSync(join(root, "src/generated")).map(name => read("src/generated/" + name));
   const generated = files();
   expect(generated.join("")).not.toContain("await form.btnRun");
@@ -108,11 +108,29 @@ test("draft form types follow the live document independently of unfinished user
   expect(read(facade)).toBe("// handwritten");
 });
 
+test("renaming a callback preserves its route, body and navigation; ambiguous exports fail safely", () => {
+  const { root, read, write } = fixture();
+  ensureHandler(root, "btnRun");
+  const events = read("Main.events.json");
+  const registry = read("src/generated/registry.ts");
+  const renamed = read("src/Main.ts").replace("onBtnRunClick", "calculateTotal")
+    .replace("  \n}", "  await form.btnRun.setText('ok');\n}");
+  write("src/Main.ts", renamed);
+  const location = ensureHandler(root,"btnRun");
+  expect(location.created).toBe(false);
+  expect(renamed.split("\n")[location.line].slice(location.column)).toStartWith("await ");
+  expect(read("src/Main.ts")).toBe(renamed);
+  expect(read("Main.events.json")).toBe(events);
+  expect(read("src/generated/registry.ts")).toBe(registry);
+  write("src/Main.ts", renamed + "\nexport { form as event_1 };\n");
+  expect(() => validate(root)).toThrow(/Duplicate export/);
+});
+
 test("broken or deleted handlers require explicit repair", () => {
   const { root, read, write } = fixture();
   ensureHandler(root, "btnRun");
   const source = read("src/Main.ts");
-  for (const bad of [source + "(", source.replace("btnRun_Click", "renamed"), source.replace("boolean", "string")]) {
+  for (const bad of [source + "(", source.replace("event_1", "renamed"), source.replace("boolean", "string")]) {
     write("src/Main.ts", bad);
     expect(() => ensureHandler(root, "btnRun")).toThrow();
     expect(read("src/Main.ts")).toBe(bad);

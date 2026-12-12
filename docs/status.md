@@ -2,6 +2,14 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Callback names and native message boxes (2026-12-12)
+
+New callbacks use a stable `event_N` export and a separately editable function name in one declaration. This replaces the proposed two-statement alias so deleting a callback cannot leave a dangling export. Old declarations still work. Wire v1 adds an optional `messageBox` capability and `kind` parameter, with the original plain message behavior preserved. See [examples](quickstart.md#rename-a-callback).
+
+- PASS on Arch: `bun run typecheck`, `bun run test` (29 tests, 180 assertions), strict compilation of generated Reader and dialog result types, native build, VSIX packaging and the official Designer round trip with QUiLoader.
+- PASS: `tests/protocol/test_host.py` (7/7) exercised public Qt dialogs, including information, warning, error, yes, no, cancellation, invalid kind and a concurrent property read. `tests/integration/linux.py` verified Bun `dialog.question` cancellation, file reads and widget updates in normal and degraded runs and an isolated publication without system Bun.
+- PASS: VSIX tests on 1.100.3 and 1.150.0 in bubblewrap without the checkout or `qtf` on PATH. The Reader E2E on 1.150.0 used TypeScript Rename Symbol to change `onPushButton1Click` to `readFile` before the first run (11.134 s to first callback). The binding file stayed byte-identical. Repeat navigation, official Designer round trip, rerun and published callback passed.
+
 ## Window editing and bundled CLI (2026-12-12)
 
 The Linux x64 VSIX includes Bun-targeted `qtf.mjs`, `qtf-host` and `qtf-preview`. It uses the developer's Bun and compatible system Qt libraries. The [quickstart](quickstart.md) covers editing the root QWidget. Resizing changes the window, not the absolute coordinates of the children. Layout-managed forms still require Qt Designer.

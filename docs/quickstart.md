@@ -33,6 +33,30 @@ await form.output.setText(text);
 
 Save. Run **CuteForms: Run** from the command palette or use Ctrl+Alt+F5 in the form. Enter `input.txt` in the native window and click **Read file**. The output shows the file contents. A second double-click in the designer reopens the same function and refreshes missing or outdated files in `src/generated`, including after a fresh checkout. The [Reader example](../examples/Reader/src/Main.ts) also handles cancellation and errors.
 
+### Rename a callback
+
+For new callbacks, use **Rename Symbol** (F2) on the name after `function`, or edit that name directly. Keep the exported ID (`event_1` below) unchanged. The designer uses the ID to find the body even after you rename both the function and its control.
+
+```ts
+export const event_1 = async function readDocument(checked: boolean): Promise<void> {
+  const path = await form.input.getText();
+  await form.output.setText(await Bun.file(path).text());
+};
+```
+
+Existing `export async function btnRun_Click(...)` declarations still work. To separate the names in an older project, keep the old export: `export const btnRun_Click = async function readDocument(...) { ... };`. No binding file edits are needed.
+
+### Native message boxes
+
+Add `dialog` to the import in `src/Main.ts`: `import { dialog, form } from "./generated/Main.generated";`. Inside an async callback:
+
+```ts
+const answer = await dialog.question("Reader", "Clear the output?");
+if (answer === "yes") await form.output.setText("");
+```
+
+`question` returns `"yes"`, `"no"` or `"cancel"` (also Escape or close). `information`, `warning` and `error` take the same two strings and return `"ok"`. `dialog.message` remains available for a plain message. For an older project, reopen the form to refresh the SDK and use the updated host.
+
 ## 4. Refine and publish
 
 Close the app. Open the saved file with `/usr/lib/qt6/bin/designer forms/Main.ui`, move the input and save. Check the refreshed form in VS Code, run again, then close the app.
@@ -70,7 +94,7 @@ Save the form and code. **Run** reports broken events and keeps the remaining ca
 
 - **Renaming a control:** change `objectName` in the designer. **Update References** updates direct `form.oldName` and `form["oldName"]` accesses in `src/Main.ts` together with the form and binding. Cancel to leave all files alone. The handler name stays stable. Check other files, destructuring and dynamic keys manually.
 - **External rename:** use **Reconnect…** on the orphan diagnostic to choose the new, unbound widget with the same signal. For a deleted widget, restore it or choose **Disconnect event** to remove only the link.
-- **Deleted callback:** restore the original body from undo or version control, or choose **Recreate empty callback** to start with a typed stub. **Disconnect event** removes the binding without deleting user code. If you renamed the function, correct its `handler` in `forms/Main.events.json` instead.
+- **Deleted callback:** restore the original body from undo or version control, or choose **Recreate empty callback** to start with a typed stub. **Disconnect event** removes the binding without deleting user code. If you renamed the export by mistake, restore its original ID.
 
 Equivalent CLI operations (choose the one that matches the problem):
 

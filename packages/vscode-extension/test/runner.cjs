@@ -93,7 +93,7 @@ exports.run=async function() {
   await mouse("handler");
   const editor=vscode.window.activeTextEditor;
   assert.equal(editor?.document.fileName,source.fsPath);
-  assert.match(editor.document.getText(),/export async function pushButton1_Click\(checked: boolean\)/);
+  assert.match(editor.document.getText(),/export const event_1 = async function onPushButton1Click\(checked: boolean\)/);
   assert.equal(editor.selection.active.character,2);
   assert(await editor.edit(edit=>edit.insert(editor.selection.active,"console.log('body'); await form.pushButton1.setText('ok');")));
   await open();
@@ -125,7 +125,7 @@ exports.run=async function() {
     const sourceDoc=await vscode.workspace.openTextDocument(source);
     const change=new vscode.WorkspaceEdit();
     const text=sourceDoc.getText();
-    change.delete(source,new vscode.Range(sourceDoc.positionAt(text.indexOf("export async")),sourceDoc.positionAt(text.length)));
+    change.delete(source,new vscode.Range(sourceDoc.positionAt(text.indexOf("export const event_1")),sourceDoc.positionAt(text.length)));
     assert(await vscode.workspace.applyEdit(change));
     assert(await sourceDoc.save());
     await pause(300);
@@ -134,7 +134,7 @@ exports.run=async function() {
   await removeCallback();
   await mouse("restore");
   assert.equal(vscode.window.activeTextEditor.document.fileName,source.fsPath);
-  assert.match(readFileSync(source.fsPath,"utf8"),/pushButton1_Click\(checked: boolean\)/);
+  assert.match(readFileSync(source.fsPath,"utf8"),/event_1 = async function onExternalClick\(checked: boolean\)/);
   await open();
   await removeCallback();
   const beforeDisconnect=readFileSync(source.fsPath,"utf8");

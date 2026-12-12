@@ -29,7 +29,7 @@ exports.run = async () => {
   await waitFor(()=>vscode.window.activeTextEditor?.document.fileName.endsWith("/src/Main.ts"));
   assert.match(fs.readFileSync(ui.fsPath,"utf8"), /<string>Read file<\/string>/);
   const editor = vscode.window.activeTextEditor;
-  assert.match(editor.document.getText(),/async function pushButton1_Click\(checked: boolean\)/);
+  assert.match(editor.document.getText(),/async function onPushButton1Click\(checked: boolean\)/);
   await waitFor(()=>editor.selection.active.character===2);
   const callback = [
     "const path = await form.lineEdit1.getText();",
@@ -40,7 +40,14 @@ exports.run = async () => {
     'await (await import("./generated/Main.generated")).quit();'
   ].join("\n  ");
   assert(await editor.edit(edit=>edit.insert(editor.selection.active,callback)));
+  const binding = path.join(root,"forms/Main.events.json");
+  const before = fs.readFileSync(binding,"utf8");
+  const position = editor.document.positionAt(editor.document.getText().indexOf("onPushButton1Click"));
+  const change = await cmd("vscode.executeDocumentRenameProvider",editor.document.uri,position,"readFile");
+  assert(change && await vscode.workspace.applyEdit(change));
+  assert.match(editor.document.getText(),/event_1 = async function readFile\(/);
   assert(await editor.document.save());
+  assert.equal(fs.readFileSync(binding,"utf8"),before);
   const saved = editor.document.getText();
   const result = path.join(root,"result.txt");
   async function check() {

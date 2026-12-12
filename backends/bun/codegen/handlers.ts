@@ -12,19 +12,37 @@ export function parse(file: string, text: string) {
   if (problem) throw Error(file + ": " + ts.flattenDiagnosticMessageText(problem.messageText, "\n"));
 
   const names = new Set<string>();
-  const functions = new Map<string, ts.FunctionDeclaration>();
+  const functions = new Map<string, ts.FunctionDeclaration | ts.FunctionExpression>();
+  const exports = new Set<string>();
+  function record(name: string, fn?: ts.FunctionDeclaration | ts.FunctionExpression) {
+    if (exports.has(name)) throw Error("Duplicate export in src/Main.ts: " + name);
+    exports.add(name);
+    if (fn?.body) functions.set(name, fn);
+  }
   function visit(node: ts.Node) {
     if (ts.isIdentifier(node)) names.add(node.text);
     ts.forEachChild(node, visit);
   }
   visit(source);
   for (const statement of source.statements) {
-    if (!ts.isFunctionDeclaration(statement) || !statement.name || !statement.body) continue;
-    const name = statement.name.text;
-    if (functions.has(name)) throw Error("Duplicate function in src/Main.ts: " + name);
-    if (statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) &&
-        !statement.modifiers.some(m => m.kind === ts.SyntaxKind.DefaultKeyword))
-      functions.set(name, statement);
+    if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && statement.exportClause &&
+        ts.isNamedExports(statement.exportClause)) {
+      for (const spec of statement.exportClause.elements) if (!spec.isTypeOnly) record(spec.name.text);
+      continue;
+    }
+    if (!ts.isFunctionDeclaration(statement) && !ts.isVariableStatement(statement)) continue;
+    if (!statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) ||
+        statement.modifiers.some(m => m.kind === ts.SyntaxKind.DefaultKeyword)) continue;
+    if (ts.isFunctionDeclaration(statement)) {
+      if (statement.name && statement.body) record(statement.name.text, statement);
+    } else {
+      for (const decl of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(decl.name)) continue;
+        const fn = decl.initializer;
+        record(decl.name.text, (statement.declarationList.flags & ts.NodeFlags.Const) &&
+          fn && ts.isFunctionExpression(fn) ? fn : undefined);
+      }
+    }
   }
   return { source, names, functions, program };
 }
@@ -97,21 +115,30 @@ export function append(project: Project, widget: string, signal: string, parsed:
   const meta = metadata(project, widget);
   if (signal !== meta.signal || !/^[A-Za-z_]\w*$/.test(widget)) throw Error("Invalid event target");
   const suffix = signal.startsWith("clicked") ? "Click" : signal.startsWith("toggled") ? "Toggled" : "TextChanged";
-  const base = restore === undefined ? widget + "_" + suffix : restore.slice(5);
-  if (restore !== undefined && (!/^Main\.[A-Za-z_]\w*$/.test(restore) || parsed.names.has(base)))
-    throw Error(`Cannot recreate ${restore} safely. Check for an existing declaration or fix the binding.`);
-  if (parsed.functions.has(base) && !project.bindings.some(b => b.handler === "Main." + base)) {
-    throw Error("Unbound export " + base + " already exists. Restore its event binding or rename the function.");
-  }
-  let name = base;
+  const base = "on" + widget[0].toUpperCase() + widget.slice(1) + suffix;
   const reserved = new Set(project.bindings.map(b => b.handler));
-  for (let n = 2; parsed.names.has(name) || (!restore && reserved.has("Main." + name)); n++) name = base + n;
+  if (restore !== undefined && (!/^Main\.[A-Za-z_]\w*$/.test(restore) || parsed.names.has(restore.slice(5))))
+    throw Error(`Cannot recreate ${restore} safely. Check for an existing declaration or fix the binding.`);
+  if (!restore) {
+    for (const [id, fn] of parsed.functions) {
+      if (!reserved.has("Main." + id) && (id === widget + "_" + suffix || fn.name?.text === base))
+        throw Error("Unbound export " + id + " already exists. Restore its event binding or rename the function.");
+    }
+  }
+  // Keep the entire callback in one declaration. Renaming the function
+  // expression never changes its export; deleting it leaves no dangling alias.
+  let id = restore?.slice(5) ?? "event_1";
+  for (let n = 2; !restore && (parsed.names.has(id) || reserved.has("Main." + id)); n++) id = "event_" + n;
+  const legacy = !/^event_[1-9]\d*$/.test(id);
+  let name = base;
+  for (let n = 2; parsed.names.has(name); n++) name = base + n;
+  const declaration = legacy ? "export async function " + id : `export const ${id} = async function ${name}`;
   const nl = parsed.source.text.includes("\r\n") ? "\r\n" : "\n";
   const text = parsed.source.text + [
-    "", "", "export async function " + name + "(" + meta.params.join(", ") + "): Promise<void> {",
-    "  ", "}", "",
+    "", "", declaration + "(" + meta.params.join(", ") + "): Promise<void> {",
+    "  ", legacy ? "}" : "};", "",
   ].join(nl);
-  return { text, binding: { widget, signal, handler: "Main." + name } };
+  return { text, binding: { widget, signal, handler: "Main." + id } };
 }
 
 export function cursor(parsed: ReturnType<typeof parse>, handler: string) {
