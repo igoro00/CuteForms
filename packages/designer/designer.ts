@@ -110,21 +110,38 @@ function toolbox() {
   for (const className of Object.keys(metadata)) {
     const tool = element("button",nav,className.slice(1));
     tool.dataset.tool=className;
-    tool.draggable=true;
     tool.title=className;
-    tool.ondragstart=e=>e.dataTransfer!.setData("application/x-qtforms",className);
-    tool.onclick=()=>send("add",{className,x:20,y:20+((widgets.length-1)%8)*48});
+    let dragged = false;
+    tool.onpointerdown = e => {
+      if (e.button !== 0) return;
+      dragged = false;
+      tool.setPointerCapture(e.pointerId);
+      const ghost = element("div",canvas);
+      ghost.className = "ghost";
+      ghost.hidden = true;
+      tool.onpointermove = move => {
+        if (Math.hypot(move.clientX-e.clientX,move.clientY-e.clientY) < 4) return;
+        dragged = true;
+        ghost.hidden = false;
+        const rect = canvas.getBoundingClientRect();
+        place(ghost,{...metadata[className]!,x:move.clientX-rect.x,y:move.clientY-rect.y});
+      };
+      tool.onpointercancel = () => {tool.onpointermove = null; ghost.remove();};
+      tool.onpointerup = up => {
+        tool.onpointermove = null;
+        ghost.remove();
+        if (!dragged) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.round(up.clientX-rect.x), y = Math.round(up.clientY-rect.y);
+        if (x>=0 && y>=0 && x<rect.width && y<rect.height) send("add",{className,x,y});
+      };
+    };
+    tool.onclick = e=>{
+      if (!dragged || !e.detail) send("add",{className,x:20,y:20+((widgets.length-1)%8)*48});
+    };
   }
 }
 
-canvas.ondragover = e=>e.preventDefault();
-canvas.ondrop = e=>{
-  e.preventDefault();
-  const className = e.dataTransfer!.getData("application/x-qtforms");
-  if (!Object.hasOwn(metadata,className)) return;
-  const rect=canvas.getBoundingClientRect();
-  send("add",{className,x:Math.round(e.clientX-rect.x),y:Math.round(e.clientY-rect.y)});
-};
 canvas.onpointerdown = e=>{if(e.target===canvas) select("");};
 document.addEventListener("keydown",e=>{
   if (selected && e.key==="Delete" && !(e.target instanceof HTMLInputElement)) send("delete");
