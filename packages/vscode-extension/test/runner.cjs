@@ -64,5 +64,14 @@ exports.run=async function() {
   writeFileSync(ui.fsPath,renamed.replace("renamedButton","external"));
   await pause(2000);
   assert.match(vscode.languages.getDiagnostics(ui).map(d=>d.message).join(" "),/orphan/i);
+  await cmd("workbench.action.closeAllEditors");
+  const complex=readFileSync(__dirname+"/../../../tests/qt-roundtrip/Complex.ui","utf8");
+  const extra=vscode.Uri.joinPath(root,"Complex.ui");
+  writeFileSync(extra.fsPath,complex);
+  await cmd("vscode.openWith",extra,"cuteforms.designer");
+  const complexDoc=await vscode.workspace.openTextDocument(extra);
+  await mouse("complex");
+  assert(await complexDoc.save());
+  assert.equal(readFileSync(extra.fsPath,"utf8"),complex.replace("<x>12</x>","<x>20</x>"));
   console.log("CuteForms VSIX integration passed");
 };

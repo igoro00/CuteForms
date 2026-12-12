@@ -46,6 +46,12 @@ try{
    assert(x1>x0 && y1>y0);
    await mouse.click(...await point("[name=text]"));
    await page.keyboard.press("Control+a");await page.keyboard.type("Hello Qt");await page.keyboard.press("Enter");
+ }else if(process.argv[2]==="complex"){
+   const [x,y]=await point("[data-widget=run]");
+   await mouse.move(x,y);
+   await mouse.down();
+   await mouse.move(x+8,y,{steps:8});
+   await mouse.up();
  }else if(process.argv[2]==="rename"){
    await mouse.click(...await point(button));
    await mouse.click(...await point("[name=name]"));
