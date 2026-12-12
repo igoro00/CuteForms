@@ -10,3 +10,5 @@ await build({...common, entryPoints:['extension.ts'], outfile:'dist/extension.cj
 await build({...common, entryPoints:['../designer/designer.ts'], outfile:'dist/designer.js'});
 copyFileSync('../designer/designer.css', 'dist/designer.css');
 copyFileSync(createRequire(import.meta.url).resolve('typescript/LICENSE.txt'), 'dist/LICENSE.typescript');
+const fromSaxes = createRequire(createRequire(import.meta.url).resolve("saxes"));
+copyFileSync(fromSaxes.resolve('xmlchars/LICENSE'), 'dist/LICENSE.xmlchars');

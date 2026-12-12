@@ -46,6 +46,10 @@ try{
    assert(x1>x0 && y1>y0);
    await mouse.click(...await point("[name=text]"));
    await page.keyboard.press("Control+a");await page.keyboard.type("Hello Qt");await page.keyboard.press("Enter");
+ }else if(process.argv[2]==="rename"){
+   await mouse.click(...await point(button));
+   await mouse.click(...await point("[name=name]"));
+   await page.keyboard.press("Control+a");await page.keyboard.type("renamedButton");await page.keyboard.press("Enter");
  }else{
    await mouse.dblclick(...await point(button));
  }
