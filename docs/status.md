@@ -2,6 +2,12 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Rename without save conflicts (2026-12-13)
+
+Renaming a just-added control showed VS Code's "content of the file is newer" error: the extension saved the form, then rewrote `Main.ui` on disk itself. Now a control without events or code references is renamed as an ordinary in-editor edit (no save, undoable). When a binding or code is involved, the form change goes through the VS Code document and save; only bindings, `src/Main.ts` and generated files are written directly.
+
+- PASS: installed VSIX tests on VS Code 1.100.3 and 1.150.0 (new check: add, rename unbound control, undo/redo, save; existing bound rename with Update References), Reader E2E (9.261 s to first callback), `bun run typecheck`, `bun run test` (30/30).
+
 ## Class-based forms (2026-12-13)
 
 New projects use `export default class Main extends MainForm` (WinForms style). Double-click generates an `override` of an empty generated base method; a typed `@events.control.signal` decorator lets a method keep its own name. Window lifecycle: `onLoad`, `onShown`, `onResize`, `onClosing` (veto) and `onClosed`, negotiated as the optional `lifecycle` capability of wire v1. Function-export projects keep working. See the [quickstart](quickstart.md#choose-your-own-method-name).

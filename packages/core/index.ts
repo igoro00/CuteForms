@@ -92,19 +92,36 @@ export function prepareRename(root: string, oldName: string, newName: string, re
   const events = eventsEdit(saved, bindings);
   return {
     references: source.count,
-    commit(updateReferences = false) {
+    ui: after,
+    // An editor saves `ui` through its own document first (uiSaved), so the
+    // .ui file is never rewritten behind its back.
+    commit(updateReferences = false, uiSaved = false) {
       if (source.count && !updateReferences)
         throw Error(`${source.count} reference(s) in src/Main.ts. Use --update-references to rename them.`);
       // The confirmation may have been open while files changed externally.
       const current = readProject(root);
       if (current.ui !== project.ui || current.events !== project.events ||
-          readFileSync(project.ui, "utf8") !== xml || readFileSync(project.events, "utf8") !== events.before ||
+          readFileSync(project.ui, "utf8") !== (uiSaved ? after : xml) ||
+          readFileSync(project.events, "utf8") !== events.before ||
           readFileSync(source.path, "utf8") !== source.before)
         throw Error("Project changed during rename. Reload and retry.");
       const { active } = adapter.inspect(next,source.after);
-      adapter.generate(active, [{ path: project.ui, before: xml, after }, events, source], next);
+      const ui = uiSaved ? [] : [{ path: project.ui, before: xml, after }];
+      adapter.generate(active, [...ui, events, source], next);
     },
   };
+}
+
+// True when a rename must touch more than the form: an event binding or code
+// referring to the control. Otherwise it is an ordinary, undoable form edit.
+export function renameTouchesCode(root: string, oldName: string, newName: string) {
+  try {
+    const { project } = adapter.inspect(readProject(root));
+    return project.bindings.some(b => b.widget === oldName || b.widget === newName) ||
+      adapter.renameReferences(project, oldName, newName).count > 0;
+  } catch {
+    return true; // Let the full rename report the actual problem.
+  }
 }
 
 export function renameWidget(root: string, oldName: string, newName: string): void {

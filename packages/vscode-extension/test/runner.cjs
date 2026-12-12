@@ -65,6 +65,23 @@ exports.run=async function() {
   assert.equal(readFileSync(generated,"utf8"),liveTypes);
   assert(await doc.save());
   console.log("Live label types followed deletion, undo and redo");
+  // A control without events or code is renamed like any other property:
+  // no save, no disk write behind VS Code, ordinary undo.
+  const onDisk=readFileSync(ui.fsPath,"utf8");
+  await mouse("renameLabel");
+  assert(doc.isDirty);
+  assert.match(doc.getText(),/name="status"/);
+  assert.equal(readFileSync(ui.fsPath,"utf8"),onDisk);
+  assert(readFileSync(generated,"utf8").includes('["status"]'));
+  await cmd("undo");
+  assert.equal(doc.getText(),onDisk);
+  await cmd("redo");
+  assert(await doc.save());
+  assert.match(readFileSync(ui.fsPath,"utf8"),/name="status"/);
+  await cmd("undo");
+  assert(await doc.save());
+  assert.equal(readFileSync(ui.fsPath,"utf8"),onDisk);
+  console.log("Unbound rename stayed an undoable form edit");
   await mouse("window");
   const resized=doc.getText();
   assert.match(resized,/<string>Reader &amp; Writer<\/string>/);

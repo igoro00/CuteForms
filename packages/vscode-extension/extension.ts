@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { createProject } from "../cli/project.ts";
 import {
-  disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, syncFormTypes, type BindingIssue,
+  disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
+  type BindingIssue,
 } from "../core/index.ts";
 import { addWidget, deleteWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
 
@@ -172,9 +173,23 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
     requireTrust();
     if (doc.version !== version) throw Error("Form changed. Retry with the refreshed form.");
     checkSaved(root);
-    plan.commit(true);
+    const before = doc.getText();
+    const setForm = async (xml: string) => {
+      if (doc.getText() === xml) return;
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(doc.uri,new vscode.Range(doc.positionAt(0),doc.positionAt(doc.getText().length)),xml);
+      if (!await workspace.applyEdit(edit) || !await doc.save()) throw Error("Could not save " + doc.fileName);
+    };
+    // Save the form through VS Code, then write bindings and code.
+    await setForm(plan.ui);
+    try {
+      plan.commit(true, true);
+    } catch (error) {
+      await setForm(before).catch(() => {});
+      throw error;
+    }
     selection = to;
-    if (reconnect) refresh();
+    refresh();
   }
   async function navigate(root: string, name: string, restore = false) {
     const location = ensureHandler(root,name,undefined,restore);
@@ -245,7 +260,8 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
             width:meta.width,height:meta.height,text:meta.text,enabled:true,visible:true,checked:false,x:pos.x!,y:pos.y!});
         } else {
           if (!widget?.editable) throw Error("Select an editable widget first.");
-          if (m.action === "handler" || m.action === "rename" && root) {
+          if (m.action === "handler" || m.action === "rename" && root && typeof m.value === "string" &&
+              readProject(root).ui === doc.fileName && renameTouchesCode(root,widget.name,m.value)) {
             if (!root) throw Error("Open a form within a CuteForms project.");
             await save(doc,m.version);
             checkSaved(root);
