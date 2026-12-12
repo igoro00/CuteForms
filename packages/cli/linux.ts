@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
-import { generate, loadProject } from "../core/index.ts";
+import { tmpdir } from "node:os";
+import { generate, loadProject, prepareRun, readProject } from "../core/index.ts";
 
 import {
   accessSync, constants, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
@@ -65,14 +66,26 @@ function run(program: string, args: string[], cwd: string) {
 }
 
 export function launch(root: string, command: "run" | "preview") {
-  const project = loadProject(root);
   if (command === "preview") {
+    const project = readProject(root);
     run(executable(preview), [project.ui], dirname(preview));
-  } else {
-    generate(root);
-    run(executable(host), [project.ui, project.events, process.execPath, project.entrypoint], root);
+    return { project: project.name };
   }
-  return { project: project.name };
+  const { project, issues } = prepareRun(root);
+  for (const issue of issues) console.error("qtf: event disabled:", issue.message);
+  // Both the host and generated registry must see precisely the active set.
+  // Never replace the author's events file to launch a development session.
+  const temp = issues.length ? mkdtempSync(join(tmpdir(), "cuteforms-run-")) : undefined;
+  try {
+    const events = temp ? join(temp, "Main.events.json") : project.events;
+    if (temp) writeFileSync(events, JSON.stringify({
+      schemaVersion: 1, form: "Main.ui", bindings: project.bindings,
+    }), { flag: "wx" });
+    run(executable(host), [project.ui, events, process.execPath, project.entrypoint], root);
+  } finally {
+    if (temp) rmSync(temp, { recursive: true, force: true });
+  }
+  return { project: project.name, issues };
 }
 
 function notices(dir: string) {

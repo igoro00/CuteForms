@@ -2,9 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Project } from "../../../packages/core/index.ts";
+import type { BindingIssue, Project } from "../../../packages/core/index.ts";
 import { registry } from "../../../packages/ui-xml/index.ts";
-import { append, check, cursor, parse } from "../codegen/handlers.ts";
+import { append, cursor, handlerIssues, parse, renameReferences } from "../codegen/handlers.ts";
 import sdk from "../sdk/runtime.txt";
 
 export const entrySource = `import { start } from "./generated/runtime";
@@ -89,47 +89,59 @@ function apply(project: Project, edits: Edit[]) {
 
 export interface LanguageAdapter {
   id: string;
-  validateHandlers(project: Project): void;
+  handlerIssues(project: Project): BindingIssue[];
+  renameReferences(project: Project, oldName: string, newName: string): Edit & { count: number };
   generate(project: Project, additionalEdits?: Edit[]): void;
-  ensureHandler(project: Project, widget: string, signal: string): HandlerLocation;
+  ensureHandler(project: Project, widget: string, signal: string, issues: BindingIssue[], restore: boolean): HandlerLocation;
 }
 
 export const adapter: LanguageAdapter = {
   id: "bun",
-  validateHandlers(project) {
+  handlerIssues(project) {
     const file = join(project.root, "src", "Main.ts");
-    check(project, parse(file, read(file)));
+    return handlerIssues(project, parse(file, read(file)));
+  },
+  renameReferences(project, oldName, newName) {
+    const file = join(project.root, "src", "Main.ts");
+    return renameReferences(file, read(file), oldName, newName);
   },
   generate(project, additionalEdits = []) {
     apply(project, [...generated(project), ...additionalEdits]);
   },
-  ensureHandler(project, widget, signal) {
+  ensureHandler(project, widget, signal, issues, restore) {
     const file = join(project.root, "src", "Main.ts");
     const before = read(file);
     let parsed = parse(file, before);
-    check(project, parsed);
     let binding = project.bindings.find(b => b.widget === widget && b.signal === signal);
-    const created = !binding;
+    const problem = issues.find(i => i.binding === binding);
+    if (restore && problem?.kind !== "missing") throw Error("Only a missing callback can be recreated.");
+    if (problem && !restore) throw Error(problem.message + (problem.kind === "missing"
+      ? ` To create an empty stub: qtf handler restore Main ${widget}` : ""));
+    const created = !binding || restore;
     const edits: Edit[] = [];
-    if (!binding) {
-      const { text, binding: added } = append(project, widget, signal, parsed);
-      binding = added;
-      const eventsText = read(project.events);
-      const events = JSON.parse(eventsText);
-      if (JSON.stringify(project.bindings) !== JSON.stringify(events.bindings))
-        throw Error("Bindings changed during generation. Reload and retry.");
-      events.bindings.push(added);
-      project = { ...project, bindings: [...project.bindings, added] };
+    if (!binding || restore) {
+      const { text, binding: added } = append(project, widget, signal, parsed, binding?.handler);
+      if (!binding) {
+        binding = added;
+        const eventsText = read(project.events);
+        const events = JSON.parse(eventsText);
+        if (JSON.stringify(project.bindings) !== JSON.stringify(events.bindings))
+          throw Error("Bindings changed during generation. Reload and retry.");
+        events.bindings.push(added);
+        project = { ...project, bindings: [...project.bindings, added] };
+        edits.push({ path: project.events, before: eventsText, after: JSON.stringify(events, null, 2) + "\n" });
+      }
       parsed = parse(file, text);
-      check(project, parsed);
-      edits.push(
-        { path: file, before, after: text },
-        { path: project.events, before: eventsText, after: JSON.stringify(events, null, 2) + "\n" },
-      );
+      edits.push({ path: file, before, after: text });
     }
+    const invalidTargets = new Set(issues.filter(i => i.kind === "orphan" || i.kind === "signal").map(i => i.binding));
+    const validTargets = { ...project, bindings: project.bindings.filter(b => !invalidTargets.has(b)) };
+    const invalid = new Map(handlerIssues(validTargets, parsed).map(i => [i.binding, i.message]));
+    if (invalid.has(binding)) throw Error(invalid.get(binding));
+    const active = { ...project, bindings: validTargets.bindings.filter(b => !invalid.has(b)) };
     // A checkout omits src/generated, and the form may have changed since
     // this handler was bound. Only stage generated files whose bytes differ.
-    apply(project, [...generated(project), ...edits]);
+    apply(project, [...generated(active), ...edits]);
     const { line, character } = cursor(parsed, binding.handler);
     return { file, line, column: character, created };
   },

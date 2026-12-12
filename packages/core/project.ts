@@ -3,6 +3,11 @@ import { basename, isAbsolute, join } from "node:path";
 import { parseUi, registry, type Widget } from "../ui-xml/index.ts";
 
 export type Binding = { widget: string; signal: string; handler: string };
+export type BindingIssue = {
+  binding: Binding;
+  kind: "orphan" | "signal" | "missing" | "signature";
+  message: string;
+};
 export type Project = {
   root: string;
   name: string;
@@ -65,7 +70,9 @@ function keys(value: unknown, fields: string[], context: string) {
     fields.every(f => Object.hasOwn(value, f)), "Expected " + fields.join(", ") + " in " + context);
 }
 
-export function loadProject(dir: string): Project {
+// Structural errors are always fatal. Keep broken links intact for inspection
+// and explicit repair, even when the corresponding widget no longer exists.
+export function readProject(dir: string): Project {
   const root = realpathSync(dir);
   const current = lstatSync(join(root, "cuteforms.json"), { throwIfNoEntry: false });
   const legacy = lstatSync(join(root, "qtforms.json"), { throwIfNoEntry: false });
@@ -98,7 +105,6 @@ export function loadProject(dir: string): Project {
 
   const widgets = parseUi(readFileSync(ui, "utf8"));
   check(widgets[0]?.className === "QWidget", "Expected a QWidget root");
-  const byName = new Map(widgets.map(w => [w.name, w]));
   for (const { name } of widgets)
     check(/^[A-Za-z_]\w*$/.test(name) && name !== "__proto__", "Invalid widget name " + name);
 
@@ -111,13 +117,32 @@ export function loadProject(dir: string): Project {
   for (const binding of document.bindings) {
     keys(binding, ["widget", "signal", "handler"], "binding");
     const { widget, signal, handler } = binding;
-    const target = byName.get(widget);
-    check(target, "Orphan binding for " + widget + ". Restore the widget or repair " + events);
-    check(typeof signal === "string" && signal === registry[target.className]?.signal,
-      "Unsupported signal " + signal + " on " + widget);
+    check(typeof widget === "string" && /^[A-Za-z_]\w*$/.test(widget), "Invalid binding widget");
+    check(typeof signal === "string" && signal.length, "Missing signal on " + widget);
     check(typeof handler === "string" && handler.length, "Missing handler for " + widget);
     check(!seen.has(widget + "/" + signal), "Duplicate binding for " + widget);
     seen.add(widget + "/" + signal);
   }
   return { root, name, entrypoint, ui, events, widgets, bindings: document.bindings };
+}
+
+export function bindingIssues(project: Project): BindingIssue[] {
+  const byName = new Map(project.widgets.map(w => [w.name, w]));
+  const issues: BindingIssue[] = [];
+  for (const binding of project.bindings) {
+    const { widget, signal, handler } = binding;
+    const target = byName.get(widget);
+    if (!target) issues.push({ binding, kind: "orphan",
+      message: `Orphan binding for ${widget} → ${handler}. Restore the widget, reconnect or disconnect this event.` });
+    else if (signal !== registry[target.className]?.signal) issues.push({ binding, kind: "signal",
+      message: `Unsupported signal ${signal} on ${widget}. Fix the signal in Main.events.json or disconnect it.` });
+  }
+  return issues;
+}
+
+export function loadProject(dir: string): Project {
+  const project = readProject(dir);
+  const [issue] = bindingIssues(project);
+  if (issue) throw Error(issue.message);
+  return project;
 }

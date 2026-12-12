@@ -1,7 +1,7 @@
 #!/usr/bin/env -S bun --no-env-file --config=/dev/null --no-install
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
-import { ensureHandler, generate, validate } from "../core/index.ts";
+import { disconnectHandler, ensureHandler, generate, prepareRename, validate } from "../core/index.ts";
 import { createProject } from "./project.ts";
 import { build, doctor, launch } from "./linux.ts";
 
@@ -10,6 +10,10 @@ const usage = `CuteForms for Linux x64
   qtf doctor
   qtf validate
   qtf handler ensure Main WIDGET [SIGNAL]
+  qtf handler restore Main WIDGET [SIGNAL]
+  qtf handler disconnect Main WIDGET [SIGNAL]
+  qtf widget rename Main OLD NEW [--update-references]
+  qtf widget reconnect Main OLD NEW [--update-references]
   qtf generate
   qtf preview Main
   qtf run
@@ -22,12 +26,14 @@ function main(args: string[]) {
     args, allowPositionals: true, options: {
       json: { type: "boolean" }, help: { type: "boolean", short: "h" },
       lang: { type: "string" }, empty: { type: "boolean" }, target: { type: "string" },
+      "update-references": { type: "boolean" },
     },
   });
   const [command, arg, form, widget, signal] = positionals;
   const root = process.cwd();
   if (values.help || !command) return { help: usage };
-  if ((command !== "init" && (values.lang || values.empty)) || (command !== "publish" && values.target))
+  if ((command !== "init" && (values.lang || values.empty)) || (command !== "publish" && values.target)
+      || (command !== "widget" && values["update-references"]))
     throw Error(usage);
   switch (command) {
     case "init":
@@ -35,8 +41,16 @@ function main(args: string[]) {
       createProject(arg, { empty: values.empty });
       return { path: resolve(arg) };
     case "handler":
-      if (arg !== "ensure" || form !== "Main" || !widget || positionals.length > 5) break;
-      return ensureHandler(root, widget, signal);
+      if (form !== "Main" || !widget || positionals.length > 5) break;
+      if (arg === "disconnect") return disconnectHandler(root, widget, signal);
+      if (arg === "ensure" || arg === "restore") return ensureHandler(root, widget, signal, arg === "restore");
+      break;
+    case "widget": {
+      if ((arg !== "rename" && arg !== "reconnect") || form !== "Main" || !widget || !signal || positionals.length !== 5) break;
+      const rename = prepareRename(root, widget, signal, arg === "reconnect");
+      rename.commit(values["update-references"]);
+      return { widget: signal, references: rename.references };
+    }
     case "doctor":
       if (!arg) return doctor();
       break;

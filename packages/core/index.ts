@@ -1,51 +1,109 @@
 import { readFileSync } from "node:fs";
 import { adapter } from "../../backends/bun/adapter/index.ts";
 import { parseUi, registry, updateWidget } from "../ui-xml/index.ts";
-import { loadProject } from "./project.ts";
+import { bindingIssues, readProject, type Binding, type BindingIssue, type Project } from "./project.ts";
 
-export { loadProject, type Project, type Binding } from "./project.ts";
+export { loadProject, readProject, type Project, type Binding, type BindingIssue } from "./project.ts";
 
-export function ensureHandler(root: string, widget: string, signal?: string) {
-  const project = loadProject(root);
+function withoutIssues(project: Project, issues: BindingIssue[]) {
+  const disabled = new Set(issues.map(i => i.binding));
+  return { ...project, bindings: project.bindings.filter(b => !disabled.has(b)) };
+}
+
+function inspect(project: Project) {
+  const issues = bindingIssues(project);
+  issues.push(...adapter.handlerIssues(withoutIssues(project, issues)));
+  return { project, issues, active: withoutIssues(project, issues) };
+}
+
+export function inspectProject(root: string) {
+  return inspect(readProject(root));
+}
+
+export function ensureHandler(root: string, widget: string, signal?: string, restore = false) {
+  const { project, issues } = inspectProject(root);
   const target = project.widgets.find(w => w.name === widget);
   if (!target) throw Error("Unknown widget " + widget);
   const signature = registry[target.className]?.signal;
   if (!signature || (signal !== undefined && signal !== signature && signal !== signature.split("(")[0])) {
     throw Error("Unsupported signal on " + widget + (signature ? ". Expected " + signature : ""));
   }
-  return adapter.ensureHandler(project, widget, signature);
+  return adapter.ensureHandler(project, widget, signature, issues, restore);
 }
 
 export function validate(root: string) {
-  const project = loadProject(root);
-  adapter.validateHandlers(project);
+  const { project, issues } = inspectProject(root);
+  if (issues.length) throw Error(issues.map(i => i.message).join("\n"));
   return project;
+}
+
+export function prepareRun(root: string) {
+  const { active, issues } = inspectProject(root);
+  adapter.generate(active);
+  return { project: active, issues };
 }
 
 export function generate(root: string): void {
   adapter.generate(validate(root));
 }
 
+function eventsEdit(project: Project, bindings: Binding[]) {
+  const before = readFileSync(project.events, "utf8");
+  const document = JSON.parse(before);
+  if (JSON.stringify(project.bindings) !== JSON.stringify(document.bindings))
+    throw Error("Bindings changed. Reload and retry.");
+  const after = JSON.stringify(project.bindings) === JSON.stringify(bindings)
+    ? before : JSON.stringify({ ...document, bindings }, null, 2) + "\n";
+  return { path: project.events, before, after };
+}
+
+export function disconnectHandler(root: string, widget: string, signal?: string, expectedHandler?: string) {
+  const project = readProject(root);
+  const matches = project.bindings.filter(b => b.widget === widget && (signal === undefined || b.signal === signal));
+  if (matches.length !== 1 || (expectedHandler !== undefined && matches[0].handler !== expectedHandler))
+    throw Error("Expected one matching binding. Check Main.events.json and specify the full signal.");
+  const bindings = project.bindings.filter(b => b !== matches[0]);
+  const { active } = inspect({ ...project, bindings });
+  adapter.generate(active, [eventsEdit(project, bindings)]);
+  return { disconnected: matches[0] };
+}
+
 // Keep the logical handler ID stable. Stage the UI and binding alongside the
 // regenerated facade/registry, so on-disk failures use the same rollback path.
-export function renameWidget(root: string, oldName: string, newName: string): void {
-  const project = loadProject(root);
+export function prepareRename(root: string, oldName: string, newName: string, reconnect = false) {
+  const project = readProject(root);
   const xml = readFileSync(project.ui, "utf8");
-  const events = readFileSync(project.events, "utf8");
-  const document = JSON.parse(events);
-  if (JSON.stringify(project.bindings) !== JSON.stringify(document.bindings))
-    throw Error("Bindings changed during rename. Reload and retry.");
-  const after = updateWidget(xml, oldName, { name: newName });
-  const changed = project.bindings.some(b => b.widget === oldName);
+  const links = project.bindings.filter(b => b.widget === oldName);
+  if (project.bindings.some(b => b.widget === newName))
+    throw Error(`An event already references ${newName}. Resolve that binding first.`);
+  if (reconnect) {
+    const target = project.widgets.find(w => w.name === newName);
+    if (project.widgets.some(w => w.name === oldName) || links.length !== 1 ||
+        !target || registry[target.className]?.signal !== links[0].signal)
+      throw Error("Choose an unbound widget with the same signal as the orphan binding.");
+  }
+  const after = reconnect ? xml : updateWidget(xml, oldName, { name: newName });
   const bindings = project.bindings.map(b => b.widget === oldName ? { ...b, widget: newName } : b);
   const next = { ...project, widgets: parseUi(after), bindings };
-  adapter.validateHandlers(next);
-  adapter.generate(next, [
-    { path: project.ui, before: xml, after },
-    {
-      path: project.events,
-      before: events,
-      after: changed ? JSON.stringify({ ...document, bindings }, null, 2) + "\n" : events,
+  const source = adapter.renameReferences(project, oldName, newName);
+  const events = eventsEdit(project, bindings);
+  return {
+    references: source.count,
+    commit(updateReferences = false) {
+      if (source.count && !updateReferences)
+        throw Error(`${source.count} reference(s) in src/Main.ts. Use --update-references to rename them.`);
+      // The confirmation may have been open while files changed externally.
+      const current = readProject(root);
+      if (current.ui !== project.ui || current.events !== project.events ||
+          readFileSync(project.ui, "utf8") !== xml || readFileSync(project.events, "utf8") !== events.before ||
+          readFileSync(source.path, "utf8") !== source.before)
+        throw Error("Project changed during rename. Reload and retry.");
+      const { active } = inspect(next);
+      adapter.generate(active, [{ path: project.ui, before: xml, after }, events, source]);
     },
-  ]);
+  };
+}
+
+export function renameWidget(root: string, oldName: string, newName: string): void {
+  prepareRename(root, oldName, newName).commit();
 }

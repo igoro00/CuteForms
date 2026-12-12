@@ -136,6 +136,30 @@ def run(root, local):
     xy = [str(int(rect.findtext(axis)) + int(rect.findtext(size)) // 2)
           for axis, size in [("x", "width"), ("y", "height")]]
     exercise([CLI, "run"], project, root / "source probe", xy)
+    rename = cli(project, "widget", "rename", "Main", "btnRun", "readFile", "--update-references")
+    assert rename["references"] == 2
+    assert path.read_bytes() == saved.replace(b"form.btnRun", b"form.readFile")
+    # Keep one healthy callback, one deleted function and one external orphan.
+    ui = project / "forms/Main.ui"
+    form = ET.parse(ui)
+    ET.SubElement(form.find("widget"), "widget", {"class":"QPushButton", "name":"other"})
+    form.write(ui, encoding="utf-8")
+    cli(project, "handler", "ensure", "Main", "other")
+    path.write_bytes(saved.replace(b"form.btnRun", b"form.readFile"))
+    events = project / "forms/Main.events.json"
+    data = json.loads(events.read_text())
+    data["bindings"].append({"widget":"deleted","signal":"clicked(bool)","handler":"Main.deleted_Click"})
+    events.write_text(json.dumps(data))
+    before = events.read_bytes()
+    exercise([CLI, "run"], project, root / "recovery probe", xy)
+    assert events.read_bytes() == before
+    failed = subprocess.run([CLI, "publish", "--target", "linux-x64", "--json"], cwd=project,
+                            capture_output=True, text=True, timeout=15)
+    assert failed.returncode and not json.loads(failed.stdout)["ok"]
+    assert "Missing handler" in failed.stderr and "Orphan binding" in failed.stderr
+    cli(project, "handler", "disconnect", "Main", "deleted")
+    cli(project, "handler", "restore", "Main", "other")
+    cli(project, "validate")
     cli(project, "publish", "--target", "linux-x64")
     app = root / "portable app" / "Smoke"
     shutil.copytree(project / "dist/Smoke", app.parent)
