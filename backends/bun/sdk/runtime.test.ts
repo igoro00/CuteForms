@@ -6,7 +6,7 @@ import { join } from "node:path";
 test("Bun handles split UTF-8 frames, log isolation and two serial async callbacks", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "qtf sdk "));
   copyFileSync(join(import.meta.dir, "runtime.txt"), join(cwd, "runtime.ts"));
-  writeFileSync(join(cwd, "main.ts"), `
+  writeFileSync(join(cwd, "start.ts"), `
     import { start, control } from "./runtime";
     await start(async () => {
       console.log("ordinary log");
@@ -19,7 +19,7 @@ test("Bun handles split UTF-8 frames, log isolation and two serial async callbac
       }]};
     });
   `);
-  const child = Bun.spawn([process.execPath, "main.ts"], { cwd, stdin: "pipe", stderr: "pipe" });
+  const child = Bun.spawn([process.execPath, "start.ts"], { cwd, stdin: "pipe", stderr: "pipe" });
   const errors = new Response(child.stderr).text();
   const reader = child.stdout.getReader();
   function send(data: string | Buffer) { child.stdin.write(data); child.stdin.flush(); }
@@ -50,6 +50,35 @@ test("Bun handles split UTF-8 frames, log isolation and two serial async callbac
     expect(await errors).toContain("ordinary log");
   } finally {
     child.kill();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});
+
+test("malformed, oversized or interrupted replies fail the Bun backend", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "qtf protocol "));
+  try {
+    copyFileSync(join(import.meta.dir, "runtime.txt"), join(cwd, "runtime.ts"));
+    writeFileSync(join(cwd, "start.ts"), `
+      import { start } from "./runtime";
+      await start(async () => ({ routes: [] }));
+    `);
+    for (const [frame, diagnostic] of [
+      ["", "disconnected"],
+      ["{", "Truncated"],
+      ["null\n", "envelope"],
+      ['{"jsonrpc":"2.0","id":9,"result":false}\n', "Unexpected RPC response"],
+      ["x".repeat(1024 * 1024 + 1), "exceeds 1 MiB"],
+    ]) {
+      const file = join(cwd, "input");
+      writeFileSync(file, frame);
+      const child = Bun.spawn([process.execPath, "start.ts"], {
+        cwd, stdin: Bun.file(file), stderr: "pipe",
+      });
+      const errors = await new Response(child.stderr).text();
+      expect(await child.exited).not.toBe(0);
+      expect(errors).toContain(diagnostic);
+    }
+  } finally {
     rmSync(cwd, { force: true, recursive: true });
   }
 });

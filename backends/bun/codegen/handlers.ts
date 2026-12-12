@@ -4,7 +4,7 @@ import { registry } from "../../../packages/ui-xml/index.ts";
 
 export function parse(file: string, text: string) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const options = { noResolve: true, noLib: true };
+  const options = { noResolve: true, noLib: true, types: [] };
   const host = ts.createCompilerHost(options);
   host.getSourceFile = path => path === file ? source : undefined;
   const program = ts.createProgram([file], options, host);
@@ -54,6 +54,9 @@ export function append(project: Project, widget: string, signal: string, parsed:
   if (signal !== meta.signal || !/^[A-Za-z_]\w*$/.test(widget)) throw Error("Invalid event target");
   const suffix = signal.startsWith("clicked") ? "Click" : signal.startsWith("toggled") ? "Toggled" : "TextChanged";
   const base = widget + "_" + suffix;
+  if (parsed.functions.has(base) && !project.bindings.some(b => b.handler === "Main." + base)) {
+    throw Error("Unbound export " + base + " already exists. Restore its event binding or rename the function.");
+  }
   let name = base;
   for (let n = 2; parsed.names.has(name); n++) name = base + n;
   const nl = parsed.source.text.includes("\r\n") ? "\r\n" : "\n";
