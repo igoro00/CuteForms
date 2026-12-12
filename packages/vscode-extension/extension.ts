@@ -29,6 +29,30 @@ function checkSaved(root: string) {
   }
 }
 
+// A clean handler file may already be open when the adapter appends a function.
+// Let VS Code reload it via its file watcher, never replace a user buffer.
+async function generatedSource(file: string) {
+  const snapshot = () => readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+  const expected = snapshot();
+  const source = await workspace.openTextDocument(Uri.file(file));
+  if (!source.isDirty && source.getText() !== expected) {
+    await new Promise<void>(resolve => {
+      const finish = () => {
+        clearTimeout(timeout);
+        watcher.dispose();
+        resolve();
+      };
+      const watcher = workspace.onDidChangeTextDocument(e => {
+        if (e.document === source) finish();
+      });
+      const timeout = setTimeout(finish, 2000);
+    });
+  }
+  if (source.isDirty || source.getText() !== expected || snapshot() !== expected)
+    throw Error("Source changed externally. Reload it and retry navigation.");
+  return source;
+}
+
 async function save(doc: Document, version: number) {
   if (doc.version !== version) throw Error("Form changed. Retry with the refreshed form.");
   if (doc.isDirty && !(await doc.save())) throw Error("Could not save " + doc.fileName);
@@ -156,10 +180,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
             }
             const location = ensureHandler(root,widget.name);
             const cursor = new vscode.Position(location.line,location.column);
-            const source = await workspace.openTextDocument(Uri.file(location.file));
-            if (source.isDirty || source.getText() !== readFileSync(location.file,"utf8")) {
-              throw Error("Source changed externally. Reload it and retry navigation.");
-            }
+            const source = await generatedSource(location.file);
             await window.showTextDocument(source,{viewColumn:panel.viewColumn,preview:false,selection:new vscode.Range(cursor,cursor)});
             return;
           }

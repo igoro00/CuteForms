@@ -16,6 +16,7 @@ exports.run=async function() {
   const ui=vscode.Uri.joinPath(root,"forms/Main.ui");
   const source=vscode.Uri.joinPath(root,"src/Main.ts");
   const open=()=>cmd("vscode.openWith",ui,"qtforms.designer");
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(source), {preview:false});
   await open();
   const doc=await vscode.workspace.openTextDocument(ui);
   await mouse("design");
