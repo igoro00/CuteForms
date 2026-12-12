@@ -6,6 +6,8 @@ cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 echo "Test profile $tmp"
 export QTF_CLI="$PWD/qtf"
+export VSCODE_CLI=1
+export QTF_TEST_XDO=$(command -v xdotool)
 ./qtf init "$tmp/TestApp" --empty
 "$CODE_HOME/bin/code" --user-data-dir="$tmp/user" --extensions-dir="$tmp/extensions" --install-extension "$PWD/dist/qtforms.vsix"
 export QTF_TEST_PROFILE="$tmp/user"
