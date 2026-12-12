@@ -1,0 +1,37 @@
+* { box-sizing:border-box }
+body { margin:0;padding:0;display:flex;flex-direction:column;height:100vh;user-select:none;overflow:hidden }
+header,nav,main,label { display:flex }
+header,nav { gap:5px;align-items:center;flex-wrap:wrap }
+header { padding:9px 12px;border-bottom:1px solid var(--vscode-panel-border) }
+strong { margin-right:12px }
+nav { flex:1 }
+button,input { font:inherit; border:1px solid transparent; border-radius:3px; padding:5px 8px }
+button { color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground);cursor:pointer }
+button:hover { background:var(--vscode-button-secondaryHoverBackground) }
+nav button { cursor:grab }
+#run { color:var(--vscode-button-foreground);background:var(--vscode-button-background) }
+main { flex:1;min-height:0 }
+section { flex:1;overflow:auto;padding:20px;background:var(--vscode-sideBar-background) }
+#caption { margin-bottom:9px; color:var(--vscode-descriptionForeground) }
+#canvas { position:relative;overflow:hidden;background:radial-gradient(#d5d9de 0.9px,transparent 1px) 0 0/10px 10px,#f5f6f7;box-shadow:0 3px 14px #0002 }
+aside { width:222px;overflow:auto;padding:0 14px;border-left:1px solid var(--vscode-panel-border) }
+h3 { font-size:12px;text-transform:uppercase;letter-spacing:1px;margin:20px 0 12px }
+p { line-height:1.55;color:var(--vscode-descriptionForeground) }
+label { justify-content:space-between;margin-bottom:6px;align-items:center }
+input { background:var(--vscode-input-background);color:var(--vscode-input-foreground);padding:4px;width:57%;user-select:text }
+input[type=checkbox] { width:16px }
+aside button { display:block;margin:10px 0;width:100% }
+aside button:last-child { background:transparent;border-color:var(--vscode-panel-border);color:var(--vscode-errorForeground) }
+footer,#issues:not(:empty) { padding:6px 12px;background:var(--vscode-editorWidget-background) }
+#issues { color:var(--vscode-editorWarning-foreground);overflow-wrap:anywhere;max-height:70px;overflow:auto }
+.control { display:flex;align-items:center;position:absolute;color:#1e242b;cursor:move;touch-action:none }
+.control span { overflow:hidden;white-space:pre }
+.control:hover { outline:1px solid #126fdd }
+.QPushButton,.QLineEdit,.QTextEdit { background:white;border:1px solid #aeb6bf;padding:3px 6px;border-radius:3px }
+.QPushButton { background:linear-gradient(#fff,#e4e6ea);justify-content:center }
+.QTextEdit { align-items:flex-start }
+.selected { outline:2px solid #126fdd!important;z-index:1 }
+.selected .resize { position:absolute;bottom:-5px;right:-5px;width:11px;height:11px;background:#126fdd;border:1px solid white;cursor:nwse-resize }
+.muted span { opacity:.45 }
+.hidden { opacity:.5;border:1px dashed #596576 }
+@media (max-width:570px) { aside { width:168px;padding:0 6px } header strong { display:none } }

@@ -1,0 +1,64 @@
+{
+  "name": "qtforms",
+  "displayName": "QtForms",
+  "description": "Visual editor for Qt Designer forms with Bun event handlers.",
+  "publisher": "qtforms-local",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./dist/extension.cjs",
+  "categories": [
+    "Other"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "qtforms.designer",
+        "displayName": "QtForms Designer",
+        "selector": [
+          {
+            "filenamePattern": "*.ui"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "qtforms.create",
+        "category": "QtForms",
+        "title": "Create Project"
+      },
+      {
+        "command": "qtforms.run",
+        "category": "QtForms",
+        "title": "Run"
+      },
+      {
+        "command": "qtforms.preview",
+        "category": "QtForms",
+        "title": "Preview"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "qtforms.run",
+        "key": "ctrl+alt+f5",
+        "when": "activeCustomEditorId == qtforms.designer"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "node build.mjs && vsce package --allow-missing-repository --skip-license --no-dependencies -o ../../dist/qtforms.vsix"
+  }
+}
