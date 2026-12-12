@@ -1,0 +1,148 @@
+import { spawnSync } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { generate, loadProject } from "../core/index.ts";
+
+const host = resolve(process.env.QTF_HOST ?? join(import.meta.dir, "../../build/qtf-host"));
+const preview = join(dirname(host), "qtf-preview");
+
+function executable(path: string) {
+  try {
+    accessSync(path, constants.X_OK);
+    return path;
+  } catch {
+    throw Error("Missing " + path + ". Build the native targets or set QTF_HOST.");
+  }
+}
+
+export function doctor() {
+  const version = (file: string, ...args: string[]) => {
+    const result = spawnSync(file, args, { encoding: "utf8", timeout: 5000 });
+    return result.status === 0 ? result.stdout.trim().split("\n")[0] : null;
+  };
+  const report = {
+    bun: Bun.version,
+    target: process.platform + "-" + process.arch,
+    host: executable(host),
+    preview: executable(preview),
+    qt: version("qmake6", "-query", "QT_VERSION"),
+    cmake: version("cmake", "--version"),
+    compiler: version("c++", "--version"),
+  };
+  if (report.target !== "linux-x64") throw Error("Expected Linux x64");
+  return report;
+}
+
+function run(program: string, args: string[], cwd: string) {
+  // Keep the CLI stdout exclusively for its structured result.
+  const child = spawnSync(program, args, { cwd, stdio: ["ignore", 2, 2] });
+  if (child.error) throw child.error;
+  if (child.status !== 0) {
+    process.exitCode = child.status || 1;
+    throw Error(`${program} failed (${child.signal ?? child.status})`);
+  }
+}
+
+export function launch(root: string, command: "run" | "preview") {
+  const project = loadProject(root);
+  if (command === "preview") {
+    run(executable(preview), [project.ui], dirname(preview));
+  } else {
+    generate(root);
+    run(executable(host), [project.ui, project.events, process.execPath, project.entrypoint], root);
+  }
+  return { project: project.name };
+}
+
+import {
+  closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
+  readSync, renameSync, rmSync, writeFileSync,
+} from "node:fs";
+import bunLicense from "./licenses/Bun-1.3.5.txt";
+import lgpl21 from "./licenses/LGPL-2.1.txt";
+import lgpl3 from "./licenses/LGPL-3.txt";
+import gpl3 from "./licenses/GPL-3.txt";
+
+function notices(dir: string) {
+  mkdirSync(dir);
+  const files = {
+    "Bun-1.3.5.txt": bunLicense,
+    "LGPL-2.1.txt": lgpl21,
+    "LGPL-3.txt": lgpl3,
+    "GPL-3.txt": gpl3,
+    "README.txt": `Linux x64 QtForms development distribution
+The launcher dynamically links system Qt 6 Core, Gui, Widgets and UiTools.
+Install a compatible Qt 6 runtime including a platform plugin. Tested on
+Debian 13 with Qt 6.8.2 and X11. Qt itself is not copied into this folder.
+See https://www.qt.io/licensing/ for Qt licensing options.
+
+runtime/backend embeds Bun ${Bun.version} and dependencies including JavaScriptCore.
+See Bun-1.3.5.txt (from https://github.com/oven-sh/bun/tree/bun-v1.3.5)
+for third-party components, links and relinking information.
+Before redistribution review licenses for your actual dependencies, provide
+any required notices, sources and relinking materials, and verify your Qt license.
+These development notices alone do not establish compliance.
+`,
+  };
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
+}
+
+function checkBinary(file: string) {
+  const fd = openSync(file, "r");
+  try {
+    const header = Buffer.alloc(20);
+    readSync(fd, header);
+    if (header.readUInt32BE() !== 0x7f454c46 || header[4] !== 2 || header.readUInt16LE(18) !== 62)
+      throw Error("Expected an x86-64 ELF executable. Check filesystem permissions for " + file);
+  } finally {
+    closeSync(fd);
+  }
+  executable(file);
+}
+
+// Build in a private directory. Replace only known build output after compilation succeeds.
+export function build(root: string, publish: boolean) {
+  if (process.platform !== "linux" || process.arch !== "x64") throw Error("Expected Linux x64");
+  checkBinary(executable(host));
+  generate(root);
+  const project = loadProject(root);
+  const { name, ui, events, entrypoint } = project;
+  if (["licenses", "runtime", "resources"].includes(name))
+    throw Error("Choose a project name other than licenses, runtime or resources for publication.");
+  const dist = join(project.root, "dist");
+  mkdirSync(dist, { recursive: true });
+  const path = join(dist, publish ? name : ".build");
+  const previous = lstatSync(path, { throwIfNoEntry: false });
+  const marker = ".qtforms-output";
+  if (previous && (!previous.isDirectory() || !lstatSync(join(path, marker), { throwIfNoEntry: false })?.isFile()
+      || readFileSync(join(path, marker), "utf8") !== name))
+    throw Error("Cannot replace unrecognized output " + path);
+  const stage = mkdtempSync(join(dist, ".qtf-"));
+  const app = join(stage, "app");
+  const backup = join(stage, "previous");
+  try {
+    mkdirSync(app);
+    mkdirSync(join(app, "resources"));
+    mkdirSync(join(app, "runtime"));
+    const backend = join(app, "runtime", "backend");
+    run(process.execPath, ["build", entrypoint, "--compile", "--minify", "--outfile", backend], project.root);
+    checkBinary(backend);
+    copyFileSync(host, join(app, name));
+    copyFileSync(ui, join(app, "resources/Main.ui"));
+    copyFileSync(events, join(app, "resources/Main.events.json"));
+    notices(join(app, "licenses"));
+    writeFileSync(join(app, marker), name);
+    if (previous) renameSync(path, backup);
+    try {
+      renameSync(app, path);
+    } catch (error) {
+      if (previous) renameSync(backup, path);
+      throw error;
+    }
+  } finally {
+    // Keep the previous application recoverable if rollback failed.
+    if (!lstatSync(backup, { throwIfNoEntry: false }) || !lstatSync(app, { throwIfNoEntry: false }))
+      rmSync(stage, { recursive: true, force: true });
+  }
+  return { path, executable: join(path, name) };
+}
