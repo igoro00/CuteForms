@@ -22,7 +22,7 @@ For Preview the CLI launches a second binary which parses a bounded subset using
 
 ## Distribution and licensing
 
-The Linux x86-64 build uses Debian 13, glibc 2.41 and Qt 6.8.2. X11 via Xvfb was tested. Require compatible system Qt libraries and an xcb platform plugin, fonts and display access. Debian runtime packages include libqt6core6t64, libqt6gui6, libqt6widgets6, libqt6uitools6 and qt6-qpa-plugins, plus transitive dependencies. Check the actual binary with ldd. No Wayland, other distro or broader platform promise.
+Separate Linux x86-64 builds were tested on Debian 13 (glibc 2.41, Qt 6.8.2) and Arch Linux (glibc 2.44, Qt 6.12.1), each on X11 via Xvfb. Require compatible system Qt libraries and an xcb platform plugin, fonts and display access. Debian runtime packages include libqt6core6t64, libqt6gui6, libqt6widgets6, libqt6uitools6 and qt6-qpa-plugins, plus transitive dependencies. Arch uses qt6-base and qt6-tools. Check the actual binary with ldd. Do not assume a build made against newer Qt/glibc will run on the older distribution. Wayland is unverified.
 
 Publication compiles a minified Bun backend with the runtime embedded. It copies the native host, Main.ui, Main.events.json and notices. No source maps, TypeScript files or separately installed Bun are required. Executable string inspection exposed Main.pushButton1_Click and bundled JavaScript. Assume application logic is recoverable. Keep credentials out of distributions.
 

@@ -2,7 +2,17 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
-## Results
+## Arch Linux follow-up (2026-12-12)
+
+Fresh checkout, x86-64, glibc 2.44, GCC 16.2.1, CMake 4.5.1, Qt Widgets and official Designer 6.12.1. Tests used local upstream Bun 1.3.5, Node 24.12.0 and disposable Xvfb displays. The system Bun 1.4.3 also passed the unit suite. Use the [local toolchain instructions](../README.md) to put the tested versions and system CMake ahead of other installations.
+
+- PASS: frozen dependency install, TypeScript, 22 Bun tests (122 assertions), native build, `qtf doctor --json`, CTest (1/1), Python protocol tests (7/7), Designer round trip with QUiLoader readback and the isolated source/published integration test.
+- Fixed `handler ensure` and designer double-click after checkout. Previously a bound handler opened with missing imports when Git omitted `src/generated`. The regression test reproduced the missing registry, then passed with regeneration enabled. It also checks a subsequent external form edit and byte preservation of user code and bindings.
+- PASS: packaged VSIX on desktop VS Code **1.100.3** and **1.150.0**. Both exercised the five controls, preview, dirty buffers, repeated navigation with a deleted generated type file, rename, orphan diagnostics, XML preservation and Restricted Mode. The latter test now checks the XML editor is displaying the form, including when VS Code starts directly in Restricted Mode.
+- PASS: automated Reader from empty project to first native file callback in **9.454 s** (1.100.3) and **10.250 s** (1.150.0). Both continued through repeat navigation, official Designer edit, rerun and published callback. The harness waits for each VS Code task to exit successfully before targeting the next window. Timings exclude installation and measure automation.
+- PASS: built `dist/cuteforms.vsix`, native binaries and `dist/Reader-linux-x64.tar.gz`. Unpacked the archive, launched it via the bubblewrap test environment without Bun, entered `/data/input.txt`, clicked Read file and compared text copied from the native output via xclip with `examples/Reader/input.txt`. Exact match and exit code 0. This verifies the Arch build on the same system libraries.
+
+## Original Debian results
 
 [Selected test output](evidence/linux.log) · [Installed designer](evidence/editor.png) · [Isolated Reader](evidence/reader.png)
 
@@ -21,11 +31,13 @@ Debian 13, glibc 2.41, GCC 14.2, CMake 3.31.6, Qt Widgets and official Designer 
 
 ## Reproduce the editor tests
 
-After the README setup, point CODE_DIR at an extracted official VS Code Linux x64 1.100.3 directory. Use a disposable display and a test user. The harness launches Electron with its sandbox disabled and a temporary debugging port for Playwright. Keep the display size below for the official Designer dock positions. Use the English UI with default font scaling and no window manager.
+After the README setup, point CODE_DIR at an extracted official VS Code Linux x64 1.100.3 directory or `/usr/share/code` for the tested Arch installation. Use a disposable display and a test user. The harness launches Electron with its sandbox disabled and a temporary debugging port for Playwright. Keep the display size below for the official Designer dock positions. Use the English UI with default font scaling and no window manager. Run the commands sequentially: concurrent `xvfb-run -a` starts can race for the same display on Arch. For parallel runs use distinct free `-n` display numbers instead of `-a`.
 
 ```sh
 export CODE_HOME="$CODE_DIR"
 export PATH="/usr/lib/qt6/bin:$PATH"
+unset WAYLAND_DISPLAY
+export XDG_SESSION_TYPE=x11 QT_QPA_PLATFORM=xcb
 xvfb-run -a -s '-screen 0 1700x960x24' sh packages/vscode-extension/test/run.sh
 xvfb-run -a -s '-screen 0 1700x960x24' bash tests/e2e/run.sh
 xvfb-run -a bash tests/e2e/trust.sh
@@ -35,4 +47,4 @@ The feature and timing tests deliberately trust their generated projects. The la
 
 ## Remaining work
 
-Hosted CI is unverified. Its Linux workflow covers unit, native, protocol, Designer, PATH-only smoke and packaging checks. The full VS Code and isolated publication suites ran locally. The IDE canvas approximates Qt. Keep layout editing, resource packaging, custom plugins, multi-form support, wider signals, dedicated logging transport, recovery across power loss and accessibility testing on a physical desktop for later work. Before release, review the name and licenses and rerun packaging tests on intended target distributions. No other OS or production language backend was implemented.
+Hosted CI is unverified. Its Linux workflow now also downloads SHA-256-checked VS Code 1.100.3 and runs the three desktop suites above. The archive and commands were tested locally; workflow YAML and shell syntax were checked. CI uses PATH-only publication smoke testing; the stronger bubblewrap test ran locally. The IDE canvas approximates Qt. Keep layout editing, resource packaging, custom plugins, multi-form support, wider signals, dedicated logging transport, recovery across power loss and accessibility testing on a physical desktop for later work. Before release, review the name and licenses and rerun packaging tests on intended target distributions. No other OS or production language backend was implemented.

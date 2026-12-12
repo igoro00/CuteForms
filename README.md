@@ -6,15 +6,37 @@ Build a Linux desktop utility by dragging controls in VS Code, double-clicking a
 
 ![Creating Reader in the installed VS Code custom editor](docs/evidence/editor.png)
 
-## Build on Debian 13 x86-64
+## Build on Linux x86-64
 
-Use upstream Bun 1.3.5 and Node.js 24 for build tools and extension tests. The desktop application uses Qt 6.8 and upstream Bun. Install the following as a system administrator, or use a compatible private Qt prefix and set CMAKE_PREFIX_PATH and the loader library path.
+Use upstream Bun 1.3.5 and Node.js 24 for build tools and extension tests. The desktop application uses Qt 6.8 or newer and upstream Bun. Install the prerequisites for your system, or use a compatible private Qt prefix and set CMAKE_PREFIX_PATH and the loader library path.
+
+**Debian 13** (as administrator):
 
 ```sh
 apt-get update
 apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-tools-dev designer-qt6 qt6-qpa-plugins python3 xvfb xauth xdotool fonts-dejavu-core bubblewrap
 npm install -g bun@1.3.5
 ```
+
+**Arch Linux** (as administrator, on a current system):
+
+```sh
+pacman -S --needed cmake ninja gcc qt6-base qt6-tools python xorg-server-xvfb xorg-xauth xdotool ttf-dejavu bubblewrap npm
+```
+
+If your system has different Bun or Node versions, install the tested binaries locally from the repository root as the developer. Source `build/activate` again in new shells from that directory.
+
+```sh
+npm install --prefix "$PWD/build/toolchain" --save-exact --ignore-scripts @oven/bun-linux-x64@1.3.5 node-linux-x64@24.12.0
+cat > build/activate <<'EOF'
+export PATH="$PWD/build/toolchain/node_modules/@oven/bun-linux-x64/bin:$PWD/build/toolchain/node_modules/.bin:/usr/bin:$PATH"
+export QTF_CLI="$PWD/qtf"
+export PATH="$PWD:$PATH"
+EOF
+. build/activate
+```
+
+**Build and install** (both distributions):
 
 From the repository root as the developer, with Bun and Node on PATH, run the following.
 
@@ -53,6 +75,6 @@ DESIGNER=/usr/lib/qt6/bin/designer xvfb-run -a bash tests/qt-roundtrip/designer.
 xvfb-run -a python3 tests/integration/linux.py
 ```
 
-The last command requires bubblewrap and user namespaces. [Integration notes](tests/integration/README.md) explain the weaker PATH-only mode. See [status](docs/status.md) for VS Code tests and the specific versions exercised.
+The last command requires bubblewrap and user namespaces. [Integration notes](tests/integration/README.md) explain the weaker PATH-only mode. See [status](docs/status.md) for VS Code tests, Xvfb setup on Arch and the specific versions exercised.
 
 CuteForms is an experimental independent project. See [LICENSE](LICENSE) for GPL v3. Third-party distribution terms and name availability require review. The [distribution notes](docs/architecture.md) cover Qt, Bun and source visibility.
