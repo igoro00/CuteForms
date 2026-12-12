@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "backend": {
+      "const": "bun"
+    },
+    "entrypoint": {
+      "type": "string",
+      "pattern": "^(?!dist/|src/generated/)(?:(?!\\.{1,2}/)[^/\\\\:\\x00]+/)*(?!\\.{1,2}$)[^/\\\\:\\x00]+$"
+    },
+    "startupForm": {
+      "const": "Main"
+    },
+    "forms": {
+      "type": "object",
+      "properties": {
+        "Main": {
+          "type": "object",
+          "properties": {
+            "ui": {
+              "type": "string",
+              "pattern": "^(?!dist/|src/generated/)(?:(?!\\.{1,2}/)[^/\\\\:\\x00]+/)*Main\\.ui$"
+            },
+            "events": {
+              "type": "string",
+              "pattern": "^(?!dist/|src/generated/)(?:(?!\\.{1,2}/)[^/\\\\:\\x00]+/)*Main\\.events\\.json$"
+            }
+          },
+          "required": [
+            "ui",
+            "events"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "Main"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "name",
+    "version",
+    "backend",
+    "entrypoint",
+    "startupForm",
+    "forms"
+  ],
+  "additionalProperties": false
+}

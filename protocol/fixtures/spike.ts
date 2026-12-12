@@ -1,3 +1,4 @@
+export {};
 // Fixed sequence reference trace for the Stage 0 host, run from this directory.
 let id = 0;
 function send(method: string, params: object) {

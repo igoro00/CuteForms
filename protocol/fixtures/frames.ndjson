@@ -1,0 +1,3 @@
+{"jsonrpc":"2.0","method":"event.dispatch","params":{"formId":"main-1","widget":"btnRun","signal":"clicked(bool)","handler":"Main.btnRun_Click","args":[false]}}
+{"jsonrpc":"2.0","id":42,"method":"widget.set","params":{"formId":"main-1","widget":"txtOutput","property":"text","value":"Done!"}}
+{"jsonrpc":"2.0","id":42,"result":null}

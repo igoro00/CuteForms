@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "form": {
+      "const": "Main.ui"
+    },
+    "bindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_]\\w*$"
+          },
+          "signal": {
+            "enum": [
+              "clicked(bool)",
+              "textChanged(QString)",
+              "textChanged()",
+              "toggled(bool)"
+            ]
+          },
+          "handler": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "widget",
+          "signal",
+          "handler"
+        ],
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "form",
+    "bindings"
+  ],
+  "additionalProperties": false
+}
