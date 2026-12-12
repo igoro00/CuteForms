@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Main</class>
+ <widget class="QWidget" name="Main">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>540</width><height>300</height></rect></property>
+  <widget class="QWidget" name="group">
+   <property name="geometry"><rect><x>10</x><y>12</y><width>320</width><height>130</height></rect></property>
+   <widget class="QPushButton" name="run">
+    <property name="geometry"><rect><x>10</x><y>10</y><width>120</width><height>40</height></rect></property>
+    <property name="text"><string>Go</string></property>
+   </widget>
+   <widget class="QLineEdit" name="input">
+    <property name="geometry"><rect><x>10</x><y>60</y><width>120</width><height>40</height></rect></property>
+   </widget>
+   <widget class="QCheckBox" name="toggle">
+    <property name="geometry"><rect><x>140</x><y>60</y><width>120</width><height>40</height></rect></property>
+   </widget>
+  </widget>
+  <widget class="QTextEdit" name="output">
+   <property name="geometry"><rect><x>10</x><y>140</y><width>240</width><height>100</height></rect></property>
+  </widget>
+  <widget class="QLabel" name="status">
+   <property name="visible"><bool>false</bool></property>
+   <property name="text"><string>Zażółć</string></property>
+  </widget>
+ </widget>
+</ui>

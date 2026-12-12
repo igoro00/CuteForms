@@ -1,0 +1,162 @@
+#include <QApplication>
+#include <QBuffer>
+#include <QCheckBox>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTextEdit>
+#include <QXmlStreamReader>
+#include <memory>
+
+namespace {
+constexpr int maxBytes = 2 * 1024 * 1024;
+
+// Unlike the trusted runtime, never feed workspace XML to a plugin-aware loader.
+// Construct only built-in widgets, ignoring resources, connections and rich text.
+class Preview {
+    QXmlStreamReader xml;
+    QList<QWidget *> widgets;
+    std::unique_ptr<QWidget> root;
+
+    void property(QWidget *widget) {
+        const auto key = xml.attributes().value("name").toString();
+        while (xml.readNextStartElement()) {
+            auto type = xml.name();
+            if (key == "geometry" && type == u"rect") {
+                QRect rect;
+                while (xml.readNextStartElement()) {
+                    auto field = xml.name().toString();
+                    bool ok;
+                    int n = xml.readElementText().toInt(&ok);
+                    if (!ok || n < -4096 || n > 4096) {
+                        xml.raiseError("Preview geometry outside supported range");
+                        return;
+                    }
+                    if (field == "x") rect.moveLeft(n);
+                    if (field == "y") rect.moveTop(n);
+                    if (field == "width") rect.setWidth(n);
+                    if (field == "height") rect.setHeight(n);
+                }
+                widget->setGeometry(rect);
+            } else if (type == u"bool" && (key == "enabled" || key == "checked" || key == "visible")) {
+                bool on = xml.readElementText() == "true";
+                if (key == "enabled") widget->setEnabled(on);
+                if (key == "visible" && !on) widget->hide();
+                if (key == "checked")
+                    if (auto box = qobject_cast<QCheckBox *>(widget)) box->setChecked(on);
+            } else if (type == u"string" && (key == "text" || key == "plainText" || key == "windowTitle")) {
+                auto value = xml.readElementText().left(4096);
+                if (key == "windowTitle") widget->setWindowTitle(value);
+                else if (auto edit = qobject_cast<QTextEdit *>(widget)) edit->setPlainText(value);
+                else widget->setProperty("text", value);
+            } else xml.skipCurrentElement();
+        }
+    }
+
+    void add(QWidget *parent, int depth) {
+        if (depth > 32 || widgets.size() >= 512) {
+            xml.raiseError("Too many widgets for preview");
+            return;
+        }
+        auto type = xml.attributes().value("class");
+        QWidget *w;
+        if (type == u"QWidget") w = new QWidget(parent);
+        else if (parent && type == u"QPushButton") w = new QPushButton(parent);
+        else if (parent && type == u"QLineEdit") w = new QLineEdit(parent);
+        else if (parent && type == u"QTextEdit") w = new QTextEdit(parent);
+        else if (parent && type == u"QCheckBox") w = new QCheckBox(parent);
+        else if (parent && type == u"QLabel") {
+            auto label = new QLabel(parent);
+            label->setTextFormat(Qt::PlainText);
+            w = label;
+        } else {
+            xml.raiseError("Unsupported preview class, use Qt Designer");
+            return;
+        }
+        if (!parent) root.reset(w);
+        widgets.append(w);
+        w->setObjectName(xml.attributes().value("name").toString());
+        while (xml.readNextStartElement()) {
+            if (xml.name() == u"property") property(w);
+            else if (xml.name() == u"widget") add(w, depth + 1);
+            else if (xml.name() == u"layout") xml.raiseError("Preview requires absolute positions, use Qt Designer");
+            else xml.skipCurrentElement();
+        }
+    }
+
+public:
+    bool load(const QByteArray &ui) {
+        if (ui.size() > maxBytes) return false;
+        xml.addData(ui);
+        while (!xml.atEnd()) {
+            if (xml.readNext() == QXmlStreamReader::DTD) xml.raiseError("DTD not allowed");
+            if (!xml.isStartElement()) continue;
+            if (xml.name() != u"ui") return false;
+            while (xml.readNextStartElement()) {
+                if (xml.name() == u"widget" && !root) add(nullptr, 0);
+                else xml.skipCurrentElement();
+            }
+        }
+        if (xml.hasError()) qCritical() << xml.errorString();
+        return root && !xml.hasError();
+    }
+
+    void show() { root->show(); }
+
+    bool render(QElapsedTimer &timer) {
+        const auto dpr = root->devicePixelRatioF();
+        if (dpr <= 0 || dpr > 4 || root->width() * root->height() * dpr * dpr > 16000000)
+            return false;
+        QImage canvas(root->size() * dpr, QImage::Format_ARGB32_Premultiplied);
+        if (canvas.isNull()) return false;
+        canvas.setDevicePixelRatio(dpr);
+        canvas.fill(Qt::transparent);
+        root->render(&canvas);
+
+        QJsonArray bounds;
+        for (auto *w : widgets) {
+            if (w == root.get()) continue;
+            auto p = w->mapTo(root.get(), QPoint());
+            bounds.append(QJsonObject{
+                {"name", w->objectName()}, {"parent", w->parentWidget()->objectName()},
+                {"x", p.x()}, {"y", p.y()}, {"width", w->width()}, {"height", w->height()},
+                {"hidden", !w->isVisibleTo(root.get())}, {"fontHeight", w->fontMetrics().height()}});
+        }
+        QBuffer png;
+        png.open(QIODevice::WriteOnly);
+        if (!canvas.save(&png, "PNG")) return false;
+        QJsonObject result{
+            {"png", QString::fromLatin1(png.data().toBase64())},
+            {"width", root->width()}, {"height", root->height()}, {"dpr", dpr},
+            {"widgets", bounds}, {"elapsedMs", timer.elapsed()}};
+        auto bytes = QJsonDocument(result).toJson(QJsonDocument::Compact);
+        return fwrite(bytes.constData(), 1, bytes.size(), stdout) == size_t(bytes.size());
+    }
+};
+}
+
+int main(int argc, char **argv) {
+    QElapsedTimer timer;
+    timer.start();
+    QApplication app(argc, argv);
+    auto args = app.arguments().mid(1);
+    bool render = args.value(0) == "--render";
+    if (render) args.removeFirst();
+    QFile input(args.value(0));
+    Preview preview;
+    if (args.size() != 1 || !(args.first() == "-" ? input.open(stdin, QIODevice::ReadOnly)
+                                                  : input.open(QIODevice::ReadOnly)) ||
+        !preview.load(input.read(maxBytes + 1))) {
+        qCritical("Expected qtf-preview [--render] UI (max 2 MiB, built-in absolute widgets only)");
+        return 2;
+    }
+    if (render) return preview.render(timer) ? 0 : 1;
+    preview.show();
+    return app.exec();
+}
