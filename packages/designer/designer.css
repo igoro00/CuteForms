@@ -35,3 +35,4 @@ footer,#issues:not(:empty) { padding:6px 12px;background:var(--vscode-editorWidg
 .muted span { opacity:.45 }
 .hidden { opacity:.5;border:1px dashed #596576 }
 @media (max-width:570px) { aside { width:168px;padding:0 6px } header strong { display:none } }
+.ghost { position:absolute; pointer-events:none; background:#126fdd33; outline:1px dashed #126fdd }
