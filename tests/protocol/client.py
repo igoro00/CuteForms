@@ -29,11 +29,15 @@ def response(number, result=None, error=None):
         assert reply["error"]["message"], reply
 
 
-def exercise():
+def startup():
     write(request(1, "initialize", initialize))
     response(1, {"version": 1, "capabilities": ["widgets", "dialogs"]})
     write(request(2, "form.open", form))
     response(2)
+
+
+def exercise():
+    startup()
     event = json.loads(sys.stdin.buffer.readline())
     expected = dict(form, widget="btnRun", signal="clicked(bool)",
                     handler="Main.btnRun_Click", args=[False])
@@ -67,6 +71,20 @@ if __name__ == "__main__":
     mode = sys.argv[1]
     if mode == "click":
         exercise()
+    elif mode == "dialogs":
+        startup()
+        write(request(3, "dialog.message", {"title": "Message probe", "text": "OK?"}))
+        write(request(4, "widget.get", output))
+        response(4, "")
+        response(3)
+        write(request(5, "dialog.openFile", {"title": "File probe"}))
+        response(5)
+        write(request(6, "app.quit", {}))
+        response(6)
+    elif mode == "ignore-eof":
+        write(b"malformed frame\n")
+        sys.stdin.buffer.read()
+        time.sleep(60)
     elif mode == "crash":
         sys.exit(23)
     elif mode == "timeout":

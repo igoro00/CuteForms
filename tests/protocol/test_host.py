@@ -12,11 +12,15 @@ HERE = Path(__file__).resolve().parent
 HOST = Path(os.environ.get("QTF_HOST", HERE.parents[1] / "build/qtf-host")).resolve()
 
 
-def click(pid):
-    window = subprocess.check_output(
+def find(pid, title):
+    return subprocess.check_output(
         ["xdotool", "search", "--sync", "--onlyvisible", "--all", "--pid", str(pid),
-         "--name", "^QtForms protocol probe$"], timeout=8, text=True
+         "--name", f"^{title}$"], timeout=8, text=True
     ).splitlines()[0]
+
+
+def click(pid):
+    window = find(pid, "QtForms protocol probe")
     subprocess.run(["xdotool", "mousemove", "--window", window, "70", "36",
                     "click", "1"], check=True, timeout=3)
 
@@ -30,11 +34,19 @@ class HostTest(unittest.TestCase):
             try:
                 if mode == "click":
                     click(host.pid)
+                elif mode == "dialogs":
+                    for title in ["Message probe", "File probe"]:
+                        window = find(host.pid, title)
+                        subprocess.run(["xdotool", "key", "--window", window, "Escape"],
+                                       timeout=3, check=True)
                 _, logs = host.communicate(timeout=16)
             finally:
                 if host.poll() is None:
                     os.killpg(host.pid, signal.SIGKILL)
-        self.assertEqual(host.returncode, expected, logs)
+        if expected is None:
+            self.assertGreater(host.returncode, 0, logs)
+        else:
+            self.assertEqual(host.returncode, expected, logs)
         match = re.search(r"^peer=(\d+)$", logs, re.M)
         self.assertIsNotNone(match, logs)
         self.assertFalse(Path("/proc", match[1]).exists(), "orphan peer")
@@ -45,6 +57,12 @@ class HostTest(unittest.TestCase):
 
     def test_reject_version_and_recover(self):
         self.probe("version", 0)
+
+    def test_dialogs_are_nonblocking(self):
+        self.probe("dialogs", 0)
+
+    def test_forced_reap(self):
+        self.probe("ignore-eof", None)
 
     def test_exit_propagation(self):
         self.probe("crash", 23)

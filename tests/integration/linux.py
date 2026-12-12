@@ -1,0 +1,154 @@
+"""CLI → native click → standalone smoke under a fresh Xvfb display.
+
+Run with xvfb-run -a python3 tests/integration/linux.py.
+The default published-app test requires bubblewrap (user namespaces). Use
+--local for a weaker, PATH-only check when CI disables container creation.
+"""
+import argparse
+import ctypes
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+CLI = ROOT / "qtf"
+CALLBACK = '''
+  const dir = process.env.QTF_PROBE!;
+  console.log("callback", Bun.version);
+  const title = await Bun.file(dir + "/input").text();
+  await Bun.sleep(100);
+  await form.btnRun.setText(title);
+  await Bun.write(dir + "/result", await form.btnRun.getText());
+  await Bun.write(dir + "/pid", String(process.pid));
+'''
+
+
+def cli(project, *args):
+    result = subprocess.run([CLI, *args, "--json"], cwd=project, check=True,
+                            stdout=subprocess.PIPE, timeout=90)
+    value = json.loads(result.stdout)
+    assert value["ok"], value
+    return value
+
+
+def close_window(window):
+    # Xvfb has no window manager. Deliver the same protocol as its close button.
+    lib = ctypes.CDLL("libX11.so.6")
+    lib.XOpenDisplay.restype = ctypes.c_void_p
+    display = ctypes.c_void_p(lib.XOpenDisplay(None))
+    assert display.value
+
+    class Message(ctypes.Structure):
+        _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong),
+                    ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
+                    ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+                    ("format", ctypes.c_int), ("data", ctypes.c_long * 5)]
+
+    message = Message(type=33, display=display, window=int(window), format=32)
+    message.message_type = lib.XInternAtom(display, b"WM_PROTOCOLS", 0)
+    message.data[0] = lib.XInternAtom(display, b"WM_DELETE_WINDOW", 0)
+    assert lib.XSendEvent(display, message.window, 0, 0, ctypes.byref(message))
+    lib.XCloseDisplay(display)
+
+
+def isolated(app, probe):
+    # Bind runtime dependencies, not the workspace, home, developer tools in
+    # /opt, /usr/local, /tmp, or any location holding the upstream Bun install.
+    args = ["bwrap", "--die-with-parent", "--clearenv", "--proc", "/proc",
+            "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/home/test"]
+    for path in ["/usr/lib", "/usr/share", "/usr/bin", "/lib", "/lib64",
+                 "/etc/fonts", "/tmp/.X11-unix"]:
+        args.extend(["--ro-bind", path, path])
+    args.extend(["--ro-bind", os.environ["XAUTHORITY"], "/tmp/authority",
+                 "--ro-bind", app.parent, "/portable app", "--bind", probe, "/data"])
+    # Private Qt prefixes can supply runtime libraries missing from the OS.
+    if extra := os.environ.get("QTF_TEST_LIBS"):
+        args.extend(["--ro-bind", extra, "/extra", "--setenv", "LD_LIBRARY_PATH", "/extra"])
+    values = {"PATH": "/usr/bin", "HOME": "/home/test", "LANG": "C.UTF-8",
+              "DISPLAY": os.environ["DISPLAY"], "XAUTHORITY": "/tmp/authority",
+              "QTF_PROBE": "/data"}
+    for key, value in values.items():
+        args.extend(["--setenv", key, value])
+    return args + ["--chdir", "/home/test", "/usr/bin/sh", "-ec",
+                   'if command -v bun; then exit 70; fi; exec "$1"', "test", "/portable app/" + app.name]
+
+
+def exercise(command, cwd, probe, xy, local=False):
+    probe.mkdir()
+    title = "Łódź 你好"
+    (probe / "input").write_text(title)
+    env = dict(os.environ, QTF_PROBE=str(probe))
+    if local:
+        env["PATH"] = "/usr/bin"
+        assert not shutil.which("bun", path=env["PATH"])
+    with subprocess.Popen(command, cwd=cwd, env=env, start_new_session=True,
+                          stderr=subprocess.PIPE, text=True) as process:
+        try:
+            window = subprocess.check_output(
+                ["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Smoke$"],
+                text=True, timeout=10).splitlines()[0]
+            subprocess.run(["xdotool", "mousemove", "--window", window, *xy,
+                            "click", "1"], timeout=3, check=True)
+            pid = probe / "pid"
+            deadline = time.monotonic() + 8
+            while not pid.exists() and time.monotonic() < deadline and process.poll() is None:
+                time.sleep(0.05)
+            assert pid.exists(), "Bun callback did not finish"
+            assert (probe / "result").read_text() == title
+            backend = Path("/proc", pid.read_text())
+            assert backend.exists()
+            close_window(window)
+            _, logs = process.communicate(timeout=6)
+            assert process.returncode == 0 and "callback" in logs and "user module loaded" in logs, logs
+            assert not backend.exists(), "backend orphaned"
+            print("Native callback, file read, Unicode widget update and exit OK:", logs.strip())
+        except BaseException:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+            print(process.communicate(timeout=3)[1])
+            raise
+
+
+def run(root, local):
+    project = root / "Smoke"
+    cli(root, "init", "Smoke", "--lang", "bun")
+    location = cli(project, "handler", "ensure", "Main", "btnRun", "clicked")
+    assert location["created"]
+    path = Path(location["file"])
+    lines = path.read_text().splitlines(keepends=True)
+    line = location["line"]
+    col = location["column"]
+    lines[line] = lines[line][:col] + CALLBACK + lines[line][col:]
+    path.write_text('console.log("user module loaded");\n' + "".join(lines))
+    saved = path.read_bytes()
+    assert not cli(project, "handler", "ensure", "Main", "btnRun", "clicked")["created"]
+    assert path.read_bytes() == saved
+    cli(project, "validate")
+    cli(project, "generate")
+    rect = ET.parse(project / "forms/Main.ui").find(
+        ".//widget[@name='btnRun']/property[@name='geometry']/rect")
+    xy = [str(int(rect.findtext(axis)) + int(rect.findtext(size)) // 2)
+          for axis, size in [("x", "width"), ("y", "height")]]
+    exercise([CLI, "run"], project, root / "source probe", xy)
+    cli(project, "publish", "--target", "linux-x64")
+    app = root / "portable app" / "Smoke"
+    shutil.copytree(project / "dist/Smoke", app.parent)
+    assert not list(app.parent.rglob("*.ts"))
+    assert not list(app.parent.rglob("*.map"))
+    probe = root / "published probe"
+    exercise([app] if local else isolated(app, probe), root, probe, xy, local)
+    print("Published test:", "PATH-only" if local else "isolated, no Bun installed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--local", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="QtForms integration ") as temp:
+        run(Path(temp), args.local)
