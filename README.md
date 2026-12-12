@@ -2,7 +2,7 @@
 
 Build a Linux desktop utility by dragging controls in VS Code, double-clicking a button and writing a TypeScript callback. A C++ host loads standard Designer XML through Qt 6 UiTools. A separate Bun process executes the callback.
 
-[Five-minute quickstart](docs/quickstart.md) · [Test evidence and limitations](docs/status.md) · [Architecture](docs/architecture.md) · [IPC v1](protocol/specification.md)
+[Five-minute quickstart](docs/quickstart.md) · [Test evidence and limitations](docs/status.md) · [Architecture](docs/architecture.md) · [IPC v1](protocol/specification.md) · [TODO](TODO.md)
 
 ![Creating Reader in the installed VS Code custom editor](docs/evidence/editor.png)
 
