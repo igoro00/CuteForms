@@ -1,0 +1,57 @@
+// Playwright drives actual input in the workbench. VS Code hosts the webview in
+// another renderer process, so read its layout from its own DevTools target.
+import {chromium} from "playwright-core";
+import {readFileSync} from "node:fs";
+import {strict as assert} from "node:assert";
+import {setTimeout as delay} from "node:timers/promises";
+const port=readFileSync(process.env.QTF_TEST_PROFILE+"/DevToolsActivePort","utf8").split("\n")[0];
+const endpoint="http://127.0.0.1:"+port;
+const browser=await chromium.connectOverCDP(endpoint);
+const page=browser.contexts()[0].pages()[0];
+try{
+ const frame=page.locator("iframe.webview").first();
+ await frame.waitFor({timeout:5000});
+ const bounds=await frame.boundingBox();
+ const info=await fetch(endpoint+"/json/list").then(r=>r.json());
+ const target=info.find(t=>t.type==="iframe" && t.url.includes("qtforms-local.qtforms"));
+ const ws=new WebSocket(target.webSocketDebuggerUrl);
+ await new Promise(resolve=>ws.onopen=resolve);
+ async function point(selector,x,y){
+   const expr='document.querySelector("iframe")?.contentDocument?.querySelector('+JSON.stringify(selector)+')?.getBoundingClientRect().toJSON()';
+   for(let i=0;i<50;i++){
+     ws.send(JSON.stringify({id:1,method:"Runtime.evaluate",params:{expression:expr,returnByValue:true}}));
+     const r=await new Promise(resolve=>ws.onmessage=m=>resolve(JSON.parse(m.data)));
+     const box=r.result.result.value;
+     if (box?.width) return [bounds.x+box.x+(x??box.width/2),bounds.y+box.y+(y??box.height/2)];
+     await delay(100);
+   }
+   throw Error("No matching webview control: "+selector);
+ }
+ const mouse=page.mouse;
+ const button="[data-widget=pushButton1]";
+ if(process.argv[2]==="design"){
+   let y=20;
+   for(const tool of ["QPushButton","QLineEdit","QLabel","QCheckBox","QTextEdit"]){
+     await mouse.move(...await point("[data-tool="+tool+"]"));await mouse.down();
+     await mouse.move(...await point("#canvas",25,y),{steps:16});await mouse.up();
+     await delay(300);
+     await point("[data-widget="+tool[1].toLowerCase()+tool.slice(2)+"1]");
+     y+=50;
+   }
+   await mouse.click(...await point(button));
+   const [x0,y0]=await point(".resize");
+   await mouse.move(x0,y0);await mouse.down();await mouse.move(x0+35,y0+12,{steps:10});await mouse.up();
+   await delay(300);
+   const [x1,y1]=await point(".resize");
+   assert(x1>x0 && y1>y0);
+   await mouse.click(...await point("[name=text]"));
+   await page.keyboard.press("Control+a");await page.keyboard.type("Hello Qt");await page.keyboard.press("Enter");
+ }else{
+   await mouse.dblclick(...await point(button));
+ }
+ await delay(1200);
+ ws.close();
+}finally{
+ await page.screenshot({path:process.env.QTF_TEST_PROFILE+"/result.png"});
+ await browser.close();
+}
