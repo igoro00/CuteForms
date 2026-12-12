@@ -110,6 +110,7 @@ export const adapter: LanguageAdapter = {
     check(project, parsed);
     let binding = project.bindings.find(b => b.widget === widget && b.signal === signal);
     const created = !binding;
+    const edits: Edit[] = [];
     if (!binding) {
       const { text, binding: added } = append(project, widget, signal, parsed);
       binding = added;
@@ -121,12 +122,14 @@ export const adapter: LanguageAdapter = {
       project = { ...project, bindings: [...project.bindings, added] };
       parsed = parse(file, text);
       check(project, parsed);
-      apply(project, [
-        ...generated(project),
+      edits.push(
         { path: file, before, after: text },
         { path: project.events, before: eventsText, after: JSON.stringify(events, null, 2) + "\n" },
-      ]);
+      );
     }
+    // A checkout omits src/generated, and the form may have changed since
+    // this handler was bound. Only stage generated files whose bytes differ.
+    apply(project, [...generated(project), ...edits]);
     const { line, character } = cursor(parsed, binding.handler);
     return { file, line, column: character, created };
   },

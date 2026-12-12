@@ -58,6 +58,25 @@ test("collision-safe, idempotent navigation inside user code; stable generated f
   expect(files()).toEqual(generated);
 });
 
+test("reopening a bound handler after checkout restores types for the current form", () => {
+  const { root, read, write } = fixture();
+  const first = ensureHandler(root, "btnRun");
+  const user = read("src/Main.ts").replace("  \n}", "  await form.btnRun.setText('ready');\n}");
+  write("src/Main.ts", user);
+  const events = read("Main.events.json");
+  const registry = read("src/generated/registry.ts");
+  rmSync(join(root, "src/generated"), { recursive: true });
+
+  expect(ensureHandler(root, "btnRun")).toEqual({ ...first, created: false });
+  expect(read("src/generated/registry.ts")).toBe(registry);
+  expect(read("src/generated/runtime.ts")).toContain("export function control");
+  write("Main.ui", read("Main.ui").replace('name="label"', 'name="status"'));
+  expect(ensureHandler(root, "btnRun").created).toBe(false);
+  expect(read("src/generated/Main.generated.ts")).toContain('["status"]');
+  expect(read("src/Main.ts")).toBe(user);
+  expect(read("Main.events.json")).toBe(events);
+});
+
 test("broken or deleted handlers require explicit repair", () => {
   const { root, read, write } = fixture();
   ensureHandler(root, "btnRun");

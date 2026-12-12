@@ -27,7 +27,7 @@ const text = await Bun.file(path).text();
 await form.output.setText(text);
 ```
 
-Save. Run **CuteForms: Run** from the command palette or use Ctrl+Alt+F5 in the form. Enter `input.txt` in the native window and click **Read file**. The output shows the file contents. A second double-click in the designer reopens the same function. The [Reader example](../examples/Reader/src/Main.ts) also handles cancellation and errors.
+Save. Run **CuteForms: Run** from the command palette or use Ctrl+Alt+F5 in the form. Enter `input.txt` in the native window and click **Read file**. The output shows the file contents. A second double-click in the designer reopens the same function and refreshes missing or outdated files in `src/generated`, including after a fresh checkout. The [Reader example](../examples/Reader/src/Main.ts) also handles cancellation and errors.
 
 ## 4. Refine and publish
 

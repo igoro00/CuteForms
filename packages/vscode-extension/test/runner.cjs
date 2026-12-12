@@ -2,7 +2,7 @@ const vscode=require("vscode");
 const {strict: assert}=require("node:assert");
 const {execFile}=require("node:child_process");
 const {promisify}=require("node:util");
-const {readFileSync,writeFileSync,existsSync}=require("node:fs");
+const {readFileSync,writeFileSync,existsSync,unlinkSync}=require("node:fs");
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const cmd=vscode.commands.executeCommand;
 
@@ -52,9 +52,13 @@ exports.run=async function() {
   assert(!readFileSync(source.fsPath,"utf8").includes("console.log"));
   assert(await editor.document.save());
   const body=editor.document.getText();
+  const generated=root.fsPath+"/src/generated/Main.generated.ts";
+  const types=readFileSync(generated,"utf8");
+  unlinkSync(generated);
   await mouse("handler");
   assert.equal(vscode.window.activeTextEditor.document.fileName,source.fsPath);
   assert.equal(readFileSync(source.fsPath,"utf8"),body);
+  assert.equal(readFileSync(generated,"utf8"),types);
   await open();
   await mouse("rename");
   const renamed=readFileSync(ui.fsPath,"utf8");
