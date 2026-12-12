@@ -23,7 +23,7 @@ function fixture() {
   const events = JSON.stringify({ schemaVersion: 1, form: "Main.ui", bindings: [
     { widget: "btnRun", signal: "clicked(bool)", handler: "Main.btnRun_Click" },
   ] });
-  write("qtforms.json", manifest);
+  write("cuteforms.json", manifest);
   write("Main.events.json", events);
   write("Main.ui", '<ui version="4.0"><widget name="Main" class="QWidget"><widget name="btnRun" class="QPushButton"/></widget></ui>');
   return { root, manifest, events, write };
@@ -45,7 +45,7 @@ test("manifest rejects ambiguous form IDs, invalid names, versions and path esca
     manifest.replace("src/start.ts", "/etc/passwd"),
     manifest.replace('Version":1', 'Version":2'),
   ]) {
-    write("qtforms.json", bad);
+    write("cuteforms.json", bad);
     expect(() => loadProject(root)).toThrow();
   }
 });

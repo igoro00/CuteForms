@@ -20,7 +20,7 @@ def find(pid, title):
 
 
 def click(pid):
-    window = find(pid, "QtForms protocol probe")
+    window = find(pid, "CuteForms protocol probe")
     subprocess.run(["xdotool", "mousemove", "--window", window, "70", "36",
                     "click", "1"], check=True, timeout=3)
 

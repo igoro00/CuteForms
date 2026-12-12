@@ -1,4 +1,4 @@
-# AGENTS.md — QtForms
+# AGENTS.md — CuteForms
 
 > Repository-wide instructions for autonomous coding agents. This document defines the product, architecture, delivery stages, work allocation, and acceptance criteria. Treat requirements marked MUST as binding. Treat suggested libraries and implementation details as defaults that may be changed with a documented reason. The repository owner does not want to participate in day-to-day engineering.
 
@@ -10,7 +10,7 @@ The primary use case is wrapping existing scripts, command-line utilities, API c
 
 The first supported application language is TypeScript running on **unmodified upstream Bun**. The project must not be fundamentally coupled to Bun or TypeScript at runtime. Future backends may include Python, C#/.NET, Rust, C, or other languages. Do not implement those production backends in the PoC.
 
-`QtForms` and `qtf` are working names only. Check availability and Qt trademark requirements before a public release; do not imply affiliation with The Qt Company.
+`CuteForms` and `qtf` are working names only. Check availability and Qt trademark requirements before a public release; do not imply affiliation with The Qt Company.
 
 ## 2. Product requirements and priorities
 
@@ -128,7 +128,7 @@ Example user project:
 
 ```text
 MyTool/
-  qtforms.json
+  cuteforms.json
   forms/
     Main.ui
     Main.events.json
@@ -142,7 +142,7 @@ MyTool/
   .gitignore
 ```
 
-### 5.1 `qtforms.json`
+### 5.1 `cuteforms.json`
 
 ```json
 {

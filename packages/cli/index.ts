@@ -5,7 +5,7 @@ import { ensureHandler, generate, validate } from "../core/index.ts";
 import { createProject } from "./project.ts";
 import { build, doctor, launch } from "./linux.ts";
 
-const usage = `QtForms for Linux x64
+const usage = `CuteForms for Linux x64
   qtf init DIRECTORY [--lang bun] [--empty]
   qtf doctor
   qtf validate

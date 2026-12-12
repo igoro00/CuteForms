@@ -13,7 +13,7 @@ try{
  await frame.waitFor({timeout:5000});
  const bounds=await frame.boundingBox();
  const info=await fetch(endpoint+"/json/list").then(r=>r.json());
- const target=info.find(t=>t.type==="iframe" && t.url.includes("qtforms-local.qtforms"));
+ const target=info.find(t=>t.type==="iframe" && t.url.includes("cuteforms-local.cuteforms"));
  const ws=new WebSocket(target.webSocketDebuggerUrl);
  await new Promise(resolve=>ws.onopen=resolve);
  async function point(selector,x,y){

@@ -150,5 +150,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="QtForms integration ") as temp:
+    with tempfile.TemporaryDirectory(prefix="CuteForms integration ") as temp:
         run(Path(temp), args.local)

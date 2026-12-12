@@ -14,7 +14,7 @@ async function bounds(selector) {
   for (let i=0;i<50;i++) {
     await sleep(100);
     const targets = await fetch(endpoint+"/json/list").then(r=>r.json());
-    const frame = targets.find(t=>t.type==="iframe" && t.url.includes("qtforms-local"));
+    const frame = targets.find(t=>t.type==="iframe" && t.url.includes("cuteforms-local"));
     if (!frame) continue;
     const rect = await new Promise(resolve=>{
       const ws = new WebSocket(frame.webSocketDebuggerUrl);

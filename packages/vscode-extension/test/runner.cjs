@@ -15,7 +15,7 @@ exports.run=async function() {
   const root=vscode.workspace.workspaceFolders[0].uri;
   const ui=vscode.Uri.joinPath(root,"forms/Main.ui");
   const source=vscode.Uri.joinPath(root,"src/Main.ts");
-  const open=()=>cmd("vscode.openWith",ui,"qtforms.designer");
+  const open=()=>cmd("vscode.openWith",ui,"cuteforms.designer");
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(source), {preview:false});
   await open();
   const doc=await vscode.workspace.openTextDocument(ui);
@@ -34,7 +34,7 @@ exports.run=async function() {
   const cli=promisify(execFile);
   const marker=root.fsPath+"/executed";
   writeFileSync(root.fsPath+"/src/start.ts", 'throw new Error(await Bun.write("executed","preview ran code"));');
-  await cmd("qtforms.preview");
+  await cmd("cuteforms.preview");
   await pause(2500);
   const {stdout}=await cli(process.env.QTF_TEST_XDO,["search","--sync","--onlyvisible","--name","^TestApp$"],{timeout:10000});
   assert(!existsSync(marker));
@@ -64,5 +64,5 @@ exports.run=async function() {
   writeFileSync(ui.fsPath,renamed.replace("renamedButton","external"));
   await pause(2000);
   assert.match(vscode.languages.getDiagnostics(ui).map(d=>d.message).join(" "),/orphan/i);
-  console.log("QtForms VSIX integration passed");
+  console.log("CuteForms VSIX integration passed");
 };

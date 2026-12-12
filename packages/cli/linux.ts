@@ -82,7 +82,7 @@ function notices(dir: string) {
     "LGPL-2.1.txt": lgpl21,
     "LGPL-3.txt": lgpl3,
     "GPL-3.txt": gpl3,
-    "README.txt": `Linux x64 QtForms development distribution
+    "README.txt": `Linux x64 CuteForms development distribution
 The launcher dynamically links system Qt 6 Core, Gui, Widgets and UiTools.
 Install a compatible Qt 6 runtime including a platform plugin. Tested on
 Debian 13 with Qt 6.8.2 and X11. Qt itself is not copied into this folder.
@@ -125,9 +125,11 @@ export function build(root: string, publish: boolean) {
   mkdirSync(dist, { recursive: true });
   const path = join(dist, publish ? name : ".build");
   const previous = lstatSync(path, { throwIfNoEntry: false });
-  const marker = ".qtforms-output";
-  if (previous && (!previous.isDirectory() || !lstatSync(join(path, marker), { throwIfNoEntry: false })?.isFile()
-      || readFileSync(join(path, marker), "utf8") !== name))
+  const marker = ".cuteforms-output";
+  const oldMarker = previous && !lstatSync(join(path, marker), { throwIfNoEntry: false })
+    ? ".qtforms-output" : marker;
+  if (previous && (!previous.isDirectory() || !lstatSync(join(path, oldMarker), { throwIfNoEntry: false })?.isFile()
+      || readFileSync(join(path, oldMarker), "utf8") !== name))
     throw Error("Cannot replace unrecognized output " + path);
   const stage = mkdtempSync(join(dist, ".qtf-"));
   const app = join(stage, "app");

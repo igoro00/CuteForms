@@ -2,7 +2,7 @@
 <ui version="4.0">
   <class>Main</class>
   <widget class="QWidget" name="Main">
-    <property name="windowTitle"><string>QtFormsSpike</string></property>
+    <property name="windowTitle"><string>CuteFormsSpike</string></property>
     <property name="geometry">
       <rect><x>0</x><y>0</y><width>640</width><height>480</height></rect>
     </property>

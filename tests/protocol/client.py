@@ -1,4 +1,4 @@
-"""Small independent QtForms v1 test peer. It deliberately imports no SDK."""
+"""Small independent CuteForms v1 test peer. It deliberately imports no SDK."""
 import json
 import os
 import sys

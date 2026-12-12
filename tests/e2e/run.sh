@@ -10,7 +10,7 @@ export XDG_CONFIG_HOME="$DEMO_DIR/config"
 mkdir -p "$DEMO_DIR/user/User"
 echo '{"terminal.integrated.inheritEnv":true,"update.mode":"none","telemetry.telemetryLevel":"off","workbench.startupEditor":"none","extensions.autoUpdate":false}' >"$DEMO_DIR/user/User/settings.json"
 opts=(--no-sandbox --disable-gpu --user-data-dir="$DEMO_DIR/user" --extensions-dir="$DEMO_DIR/ext")
-"$CODE_DIR/bin/code" "${opts[@]}" --install-extension "$PWD/dist/qtforms.vsix"
+"$CODE_DIR/bin/code" "${opts[@]}" --install-extension "$PWD/dist/cuteforms.vsix"
 export STARTED_MS=$(date +%s%3N)
 ./qtf init "$DEMO_DIR/Reader" --lang bun --empty
 echo 'Hello from Bun' >"$DEMO_DIR/Reader/input.txt"

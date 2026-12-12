@@ -11,7 +11,7 @@ type Document = vscode.TextDocument;
 function projectRoot(file: string) {
   let folder = dirname(file);
   while (folder !== dirname(folder)) {
-    if (existsSync(join(folder, "qtforms.json"))) return folder;
+    if (existsSync(join(folder, "cuteforms.json")) || existsSync(join(folder, "qtforms.json"))) return folder;
     folder = dirname(folder);
   }
 }
@@ -72,9 +72,9 @@ function guarded(fn: () => Promise<unknown>) {
 
 async function launch(command: "run" | "preview", selected?: Document) {
   const uri = (window.tabGroups.activeTabGroup.activeTab?.input as {uri?:vscode.Uri})?.uri;
-  const file = selected?.fileName ?? uri?.fsPath ?? join(workspace.workspaceFolders?.[0]?.uri.fsPath ?? "", "qtforms.json");
+  const file = selected?.fileName ?? uri?.fsPath ?? join(workspace.workspaceFolders?.[0]?.uri.fsPath ?? "", "cuteforms.json");
   const root = projectRoot(file);
-  if (!root) throw Error("Open your QtForms project first.");
+  if (!root) throw Error("Open your CuteForms project first.");
   const doc = selected ?? workspace.textDocuments.find(d => d.fileName === file);
   if (doc) await save(doc, doc.version);
   checkSaved(root);
@@ -82,8 +82,8 @@ async function launch(command: "run" | "preview", selected?: Document) {
   if (selected && project.ui !== file) throw Error("Open the startup form first.");
   const cli = process.env.QTF_CLI ?? "qtf";
   if (cli !== "qtf" && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
-  const task = new vscode.Task({type:"qtforms",command}, vscode.TaskScope.Workspace,
-    command, "QtForms", new vscode.ProcessExecution(cli, command === "preview" ? ["preview","Main"] : ["run"], {cwd:root}));
+  const task = new vscode.Task({type:"cuteforms",command}, vscode.TaskScope.Workspace,
+    command, "CuteForms", new vscode.ProcessExecution(cli, command === "preview" ? ["preview","Main"] : ["run"], {cwd:root}));
   await vscode.tasks.executeTask(task);
 }
 
@@ -95,7 +95,7 @@ async function create() {
   if (!/^[A-Za-z_]\w*(?:-\w+)*$/.test(name)) throw Error("Invalid project name");
   const root = join(parent[0].fsPath, name);
   createProject(root, {empty:true});
-  await commands.executeCommand("vscode.openWith", Uri.file(join(root, "forms/Main.ui")), "qtforms.designer");
+  await commands.executeCommand("vscode.openWith", Uri.file(join(root, "forms/Main.ui")), "cuteforms.designer");
 }
 
 function page(webview: vscode.Webview, directory: vscode.Uri) {
@@ -106,7 +106,7 @@ function page(webview: vscode.Webview, directory: vscode.Uri) {
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource};">
     <link rel="stylesheet" href="${asset("designer.css")}">
     </head><body>
-    <header><strong>QtForms</strong><nav></nav><button id="preview">Preview</button><button id="run">▶ Run</button></header>
+    <header><strong>CuteForms</strong><nav></nav><button id="preview">Preview</button><button id="run">▶ Run</button></header>
     <div id="issues" role="alert"></div>
     <main><section><div id="caption"></div><div id="canvas"></div></section><aside></aside></main>
     <footer></footer>
@@ -168,7 +168,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
         } else {
           if (!widget?.editable) throw Error("Select an editable widget first.");
           if (m.action === "handler" || m.action === "rename" && root) {
-            if (!root) throw Error("Open a form within a QtForms project.");
+            if (!root) throw Error("Open a form within a CuteForms project.");
             await save(doc,m.version);
             checkSaved(root);
             if (loadProject(root).ui !== doc.fileName) throw Error("Open the startup form first.");
@@ -206,12 +206,12 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
 }
 
 export function activate(context:vscode.ExtensionContext) {
-  const diagnostics = vscode.languages.createDiagnosticCollection("qtforms");
+  const diagnostics = vscode.languages.createDiagnosticCollection("cuteforms");
   context.subscriptions.push(diagnostics,
-    window.registerCustomEditorProvider("qtforms.designer",{
+    window.registerCustomEditorProvider("cuteforms.designer",{
       resolveCustomTextEditor(doc,panel){resolve(doc,panel,Uri.joinPath(context.extensionUri,"dist"),diagnostics);}
     }),
-    commands.registerCommand("qtforms.create",guarded(create)),
-    commands.registerCommand("qtforms.run",guarded(()=>launch("run"))),
-    commands.registerCommand("qtforms.preview",guarded(()=>launch("preview"))));
+    commands.registerCommand("cuteforms.create",guarded(create)),
+    commands.registerCommand("cuteforms.run",guarded(()=>launch("run"))),
+    commands.registerCommand("cuteforms.preview",guarded(()=>launch("preview"))));
 }

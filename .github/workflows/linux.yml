@@ -36,5 +36,5 @@ jobs:
           tar -czf dist/linux-x64.tar.gz build/qtf-host build/qtf-preview examples/Hello/dist/Hello
       - uses: actions/upload-artifact@v4
         with:
-          name: qtforms-linux
+          name: cuteforms-linux
           path: dist/

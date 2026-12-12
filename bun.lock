@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "qtforms",
+      "name": "cuteforms",
       "dependencies": {
         "saxes": "6.0.0",
         "typescript": "5.9.3",
@@ -18,14 +18,14 @@
       },
     },
     "packages/cli": {
-      "name": "@qtforms/cli",
+      "name": "@cuteforms/cli",
       "version": "0.1.0",
       "bin": {
         "qtf": "./index.ts",
       },
     },
     "packages/vscode-extension": {
-      "name": "qtforms",
+      "name": "cuteforms",
       "version": "0.1.0",
     },
   },
@@ -122,7 +122,7 @@
 
     "@nodelib/fs.walk": ["@nodelib/fs.walk@1.2.8", "", { "dependencies": { "@nodelib/fs.scandir": "2.1.5", "fastq": "^1.6.0" } }, "sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg=="],
 
-    "@qtforms/cli": ["@qtforms/cli@workspace:packages/cli"],
+    "@cuteforms/cli": ["@cuteforms/cli@workspace:packages/cli"],
 
     "@secretlint/config-creator": ["@secretlint/config-creator@10.2.2", "", { "dependencies": { "@secretlint/types": "^10.2.2" } }, "sha512-BynOBe7Hn3LJjb3CqCHZjeNB09s/vgf0baBaHVw67w7gHF0d25c3ZsZ5+vv8TgwSchRdUCRrbbcq5i2B1fJ2QQ=="],
 
@@ -538,7 +538,7 @@
 
     "qs": ["qs@6.17.2", "", { "dependencies": { "es-define-property": "^1.0.1", "side-channel": "^1.1.1" } }, "sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw=="],
 
-    "qtforms": ["qtforms@workspace:packages/vscode-extension"],
+    "cuteforms": ["cuteforms@workspace:packages/vscode-extension"],
 
     "queue-microtask": ["queue-microtask@1.2.3", "", {}, "sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A=="],
 

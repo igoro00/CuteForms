@@ -67,8 +67,11 @@ function keys(value: unknown, fields: string[], context: string) {
 
 export function loadProject(dir: string): Project {
   const root = realpathSync(dir);
-  const manifest = readJson(safePath(root, "qtforms.json"));
-  keys(manifest, ["schemaVersion", "name", "version", "backend", "entrypoint", "startupForm", "forms"], "qtforms.json");
+  const current = lstatSync(join(root, "cuteforms.json"), { throwIfNoEntry: false });
+  const legacy = lstatSync(join(root, "qtforms.json"), { throwIfNoEntry: false });
+  check(!(current && legacy), "Two manifests found. Keep only cuteforms.json.");
+  const manifest = readJson(safePath(root, legacy ? "qtforms.json" : "cuteforms.json"));
+  keys(manifest, ["schemaVersion", "name", "version", "backend", "entrypoint", "startupForm", "forms"], "cuteforms.json");
   const { schemaVersion, name, version, backend, forms, startupForm } = manifest;
   check(schemaVersion === 1, "Unsupported manifest schemaVersion");
   check(typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name), "Invalid project name");

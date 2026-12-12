@@ -19,7 +19,7 @@ async function waitFor(fn) {
 }
 exports.run = async () => {
   const cmd = vscode.commands.executeCommand;
-  const open = () => cmd("vscode.openWith",ui,"qtforms.designer");
+  const open = () => cmd("vscode.openWith",ui,"cuteforms.designer");
   await open();
   const mouse = async action => {
     const {stdout} = await run("node",[path.join(__dirname,"mouse.mjs"),action],{timeout:25000});
@@ -48,7 +48,7 @@ exports.run = async () => {
     await waitFor(()=>fs.existsSync(result) && fs.readFileSync(result,"utf8")==="Hello from Bun\n");
     fs.unlinkSync(result);
   }
-  await cmd("qtforms.run");
+  await cmd("cuteforms.run");
   await check();
   const elapsed = (Date.now()-Number(process.env.STARTED_MS))/1000;
   console.log("First callback seconds",elapsed);
@@ -61,7 +61,7 @@ exports.run = async () => {
   const form = await vscode.workspace.openTextDocument(ui);
   await waitFor(()=>form.getText()===fs.readFileSync(ui.fsPath,"utf8"));
   await mouse("refined");
-  await cmd("qtforms.run");
+  await cmd("cuteforms.run");
   await check();
   await run(process.env.QTF_CLI,["publish","--target","linux-x64"],{cwd:root});
   const app = run(path.join(root,"dist/Reader/Reader"),[],{cwd:root,timeout:14000,env:{...process.env,PATH:"/usr/bin"}});

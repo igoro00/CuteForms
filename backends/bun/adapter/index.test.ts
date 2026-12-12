@@ -18,7 +18,7 @@ function fixture() {
   mkdirSync(join(root, "src"));
   write("src/start.ts", entrySource);
   write("src/Main.ts", 'import { form } from "./generated/Main.generated";\n');
-  write("qtforms.json", JSON.stringify({
+  write("cuteforms.json", JSON.stringify({
     schemaVersion: 1, name: "Hello", version: "0.1.0", backend: "bun", entrypoint: "src/start.ts",
     startupForm: "Main", forms: { Main: { ui: "Main.ui", events: "Main.events.json" } },
   }));

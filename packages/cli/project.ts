@@ -38,7 +38,7 @@ export function createProject(root: string, options: { empty?: boolean } = {}): 
   for (const dir of ["src", "forms", "resources"]) mkdirSync(join(root, dir));
   const file = (path: string, content: string) => writeFileSync(join(root, path), content, { flag: "wx" });
   const json = (path: string, value: object) => file(path, JSON.stringify(value, null, 2) + "\n");
-  json("qtforms.json", {
+  json("cuteforms.json", {
     schemaVersion: 1, name, version: "0.1.0", backend: "bun",
     entrypoint: "src/start.ts", startupForm: "Main",
     forms: { Main: { ui: "forms/Main.ui", events: "forms/Main.events.json" } },
