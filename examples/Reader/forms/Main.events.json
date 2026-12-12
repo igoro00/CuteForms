@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "form": "Main.ui",
+  "bindings": [
+    {
+      "widget": "pushButton1",
+      "signal": "clicked(bool)",
+      "handler": "Main.pushButton1_Click"
+    }
+  ]
+}

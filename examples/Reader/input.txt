@@ -1,0 +1,3 @@
+Hello from Bun!
+The native text editor displays
+the file you selected.

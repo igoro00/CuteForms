@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "name": "Hello",
+  "version": "0.1.0",
+  "backend": "bun",
+  "entrypoint": "src/start.ts",
+  "startupForm": "Main",
+  "forms": {
+    "Main": {
+      "ui": "forms/Main.ui",
+      "events": "forms/Main.events.json"
+    }
+  }
+}
