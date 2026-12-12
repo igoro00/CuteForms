@@ -40,12 +40,12 @@ export function createProject(root: string, options: { empty?: boolean } = {}): 
   const json = (path: string, value: object) => file(path, JSON.stringify(value, null, 2) + "\n");
   json("qtforms.json", {
     schemaVersion: 1, name, version: "0.1.0", backend: "bun",
-    entrypoint: "src/main.ts", startupForm: "Main",
+    entrypoint: "src/start.ts", startupForm: "Main",
     forms: { Main: { ui: "forms/Main.ui", events: "forms/Main.events.json" } },
   });
   json("forms/Main.events.json", { schemaVersion: 1, form: "Main.ui", bindings: [] });
   file("forms/Main.ui", form(name, options.empty ?? false));
-  file("src/main.ts", entrySource);
+  file("src/start.ts", entrySource);
   file("src/Main.ts", 'import { form } from "./generated/Main.generated";\n');
   json("package.json", {
     name: name.toLowerCase(), private: true, type: "module", devDependencies: { "@types/bun": "1.3.5" },
