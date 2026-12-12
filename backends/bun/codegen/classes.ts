@@ -66,11 +66,14 @@ export function formClass(source: ts.SourceFile) {
 
 export type FormClass = NonNullable<ReturnType<typeof formClass>>;
 
+export function defaultHandler(widget: string, signal: string) {
+  return widget + "_" + (signal.startsWith("clicked") ? "Click" : signal.startsWith("toggled") ? "Toggled" : "TextChanged");
+}
+
 export function methodName(project: Project, widget: string, signal: string) {
   const existing = project.bindings.find(b => b.widget === widget && b.signal === signal);
   if (existing) return existing.handler.slice(5);
-  const suffix = signal.startsWith("clicked") ? "Click" : signal.startsWith("toggled") ? "Toggled" : "TextChanged";
-  const base = widget + "_" + suffix;
+  const base = defaultHandler(widget, signal);
   let name = base;
   for (let n = 2; project.bindings.some(b => b.handler === "Main." + name) ||
        project.widgets.some(w => w.name === name); n++) name = base + n;

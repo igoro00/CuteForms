@@ -167,6 +167,19 @@ test("class forms: override stubs, typed decorators, conflicts and this-referenc
   expect(() => validate(root)).toThrow(/Unknown override btnRun_Clik/);
   write("src/Main.ts", renamed.replace("filterRows", "body"));
   expect(() => validate(root)).toThrow(/conflicts with a form member/);
+  // Renaming a control renames its default-named override and calls to it.
+  write("src/Main.ts", renamed.replace("await this.label.setText(text);",
+    "await this.label.setText(text);\n    await this.btnRun_Click(true);"));
+  const button = prepareRename(root, "btnRun", "start");
+  expect(button.references).toBe(2);
+  button.commit(true);
+  const moved = read("src/Main.ts");
+  expect(moved).toContain("override async start_Click(checked: boolean)");
+  expect(moved).toContain("await this.start_Click(true);");
+  expect(moved).not.toContain("btnRun");
+  expect(validate(root).bindings.map(b => b.handler)).toEqual(["Main.start_Click", "Main.query_TextChanged"]);
+  expect(read("src/generated/Main.generated.ts")).toContain("protected async start_Click(");
+  expect(read("src/generated/registry.ts")).toContain('handlers["start_Click"]');
 });
 
 test("broken or deleted handlers require explicit repair", () => {

@@ -2,6 +2,12 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Handlers follow renamed controls (2026-12-13)
+
+With consent (Update References / `--update-references`), renaming `btnRun` to `start` now also renames `override btnRun_Click` to `start_Click`, calls to `this.btnRun_Click` and the binding ID. Custom names chosen with a decorator are kept. Skipped when the new name would collide with an existing member or binding. Function-export projects are unchanged.
+
+- PASS: `bun run test` (30/30, new rename assertions), `tests/integration/linux.py` (CLI rename now reports 3 references), installed VSIX tests on VS Code 1.100.3 and 1.150.0 (designer rename, external rename + Reconnect and restore now use the new method name), Reader E2E.
+
 ## Rename without save conflicts (2026-12-13)
 
 Renaming a just-added control showed VS Code's "content of the file is newer" error: the extension saved the form, then rewrote `Main.ui` on disk itself. Now a control without events or code references is renamed as an ordinary in-editor edit (no save, undoable). When a binding or code is involved, the form change goes through the VS Code document and save; only bindings, `src/Main.ts` and generated files are written directly.

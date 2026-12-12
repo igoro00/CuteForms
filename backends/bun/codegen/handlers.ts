@@ -1,7 +1,7 @@
 import ts from "typescript";
 import type { Binding, BindingIssue, Project } from "../../../packages/core/index.ts";
 import { registry } from "../../../packages/ui-xml/index.ts";
-import { appendOverride, candidates, formClass } from "./classes.ts";
+import { appendOverride, candidates, defaultHandler, formClass } from "./classes.ts";
 
 export function parse(file: string, text: string) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -81,8 +81,18 @@ export function handlerIssues(project: Project, parsed: ReturnType<typeof parse>
 
 // Only touch references to the imported form symbol. Similar-looking strings,
 // comments, local variables shadowing the import and handler names are unrelated.
-export function renameReferences(file: string, before: string, oldName: string, newName: string) {
+export function renameReferences(file: string, before: string, oldName: string, newName: string, bindings: Binding[] = []) {
   const { source, program, model } = parse(file, before);
+  // Default-named handlers follow the control (btnRun_Click -> start_Click).
+  // Custom (decorated) method names and function-export projects stay as they are.
+  const handlers: Record<string, string> = {};
+  const methods = new Map<string, string>();
+  for (const b of model ? bindings.filter(b => b.widget === oldName) : []) {
+    const from = defaultHandler(oldName, b.signal), to = defaultHandler(newName, b.signal);
+    if (b.handler !== "Main." + from || model!.members.has(to) || bindings.some(o => o.handler === "Main." + to)) continue;
+    handlers[b.handler] = "Main." + to;
+    if (model!.overrides.has(from)) methods.set(from, to);
+  }
   const checker = program.getTypeChecker();
   const forms = new Set<ts.Symbol>();
   for (const statement of source.statements) {
@@ -114,14 +124,21 @@ export function renameReferences(file: string, before: string, oldName: string, 
           edits.push({ start: key.getStart(source), end: key.end, text: newName });
         else if (ts.isStringLiteralLike(key) && key.text === oldName)
           edits.push({ start: key.getStart(source) + 1, end: key.end - 1, text: newName });
+        else if (formThis(node.expression) && ts.isPropertyAccessExpression(node) && methods.has(node.name.text))
+          edits.push({ start: key.getStart(source), end: key.end, text: methods.get(node.name.text)! });
       }
     }
     ts.forEachChild(node, visit);
   }
+  for (const [from, to] of methods) {
+    const name = model!.overrides.get(from)!.name;
+    edits.push({ start: name.getStart(source), end: name.end, text: to });
+  }
   visit(source);
+  edits.sort((a, b) => a.start - b.start);
   let after = before;
   for (const edit of edits.reverse()) after = after.slice(0, edit.start) + edit.text + after.slice(edit.end);
-  return { path: file, before, after, count: edits.length };
+  return { path: file, before, after, count: edits.length, handlers };
 }
 
 function metadata(project: Project, widget: string) {

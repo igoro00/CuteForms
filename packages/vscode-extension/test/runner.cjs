@@ -130,13 +130,14 @@ exports.run=async function() {
   const renamed=readFileSync(ui.fsPath,"utf8");
   assert.match(renamed,/name="renamedButton"/);
   assert.match(readFileSync(root.fsPath+"/forms/Main.events.json","utf8"),/renamedButton/);
-  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("this.pushButton1","this.renamedButton"));
+  assert.equal(readFileSync(source.fsPath,"utf8"),body.replaceAll("pushButton1","renamedButton"));
+  assert.match(readFileSync(root.fsPath+"/forms/Main.events.json","utf8"),/Main\.renamedButton_Click/);
   writeFileSync(ui.fsPath,renamed.replace("renamedButton","external"));
   await pause(2000);
   assert.match(vscode.languages.getDiagnostics(ui).map(d=>d.message).join(" "),/orphan/i);
   assert(readFileSync(generated,"utf8").includes('["external"]'));
   await mouse("reconnect");
-  assert.equal(readFileSync(source.fsPath,"utf8"),body.replace("this.pushButton1","this.external"));
+  assert.equal(readFileSync(source.fsPath,"utf8"),body.replaceAll("pushButton1","external"));
   assert.equal(vscode.languages.getDiagnostics(ui).length,0);
   async function removeCallback() {
     const sourceDoc=await vscode.workspace.openTextDocument(source);
@@ -151,7 +152,7 @@ exports.run=async function() {
   await removeCallback();
   await mouse("restore");
   assert.equal(vscode.window.activeTextEditor.document.fileName,source.fsPath);
-  assert.match(readFileSync(source.fsPath,"utf8"),/override async pushButton1_Click\(checked: boolean\)/);
+  assert.match(readFileSync(source.fsPath,"utf8"),/override async external_Click\(checked: boolean\)/);
   await open();
   await removeCallback();
   const beforeDisconnect=readFileSync(source.fsPath,"utf8");

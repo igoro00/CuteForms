@@ -86,9 +86,10 @@ export function prepareRename(root: string, oldName: string, newName: string, re
       throw Error("Choose an unbound widget with the same signal as the orphan binding.");
   }
   const after = reconnect ? xml : updateWidget(xml, oldName, { name: newName });
-  const bindings = project.bindings.map(b => b.widget === oldName ? { ...b, widget: newName } : b);
-  const next = { ...project, widgets: parseUi(after), bindings };
   const source = adapter.renameReferences(project, oldName, newName);
+  const bindings = project.bindings.map(b => b.widget === oldName
+    ? { ...b, widget: newName, handler: source.handlers[b.handler] ?? b.handler } : b);
+  const next = { ...project, widgets: parseUi(after), bindings };
   const events = eventsEdit(saved, bindings);
   return {
     references: source.count,

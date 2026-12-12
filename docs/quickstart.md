@@ -50,7 +50,7 @@ export default class Main extends MainForm {
 }
 ```
 
-TypeScript checks the control, the signal and the parameter types. Keep one handler per event: an override and a decorator for the same event is reported as a conflict. Unknown overrides, unknown decorated events and methods named like a control are errors. Renaming a control in the designer also updates `this.oldName` and `@events.oldName`.
+TypeScript checks the control, the signal and the parameter types. Keep one handler per event: an override and a decorator for the same event is reported as a conflict. Unknown overrides, unknown decorated events and methods named like a control are errors. Renaming a control in the designer also updates `this.oldName`, `@events.oldName` and a default-named handler (`oldName_Click` becomes `newName_Click`, including calls to it). Decorated methods keep their own names.
 
 ### Window events
 

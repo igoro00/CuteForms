@@ -162,15 +162,15 @@ def run(root, local):
           for axis, size in [("x", "width"), ("y", "height")]]
     exercise([CLI, "run"], project, root / "source probe", xy)
     rename = cli(project, "widget", "rename", "Main", "btnRun", "readFile", "--update-references")
-    assert rename["references"] == 2
-    assert path.read_bytes() == saved.replace(b"this.btnRun", b"this.readFile")
+    assert rename["references"] == 3  # two this.btnRun, one btnRun_Click override
+    assert path.read_bytes() == saved.replace(b"btnRun", b"readFile")
     # Keep one healthy callback, one deleted function and one external orphan.
     ui = project / "forms/Main.ui"
     form = ET.parse(ui)
     ET.SubElement(form.find("widget"), "widget", {"class":"QPushButton", "name":"other"})
     form.write(ui, encoding="utf-8")
     cli(project, "handler", "ensure", "Main", "other")
-    path.write_bytes(saved.replace(b"this.btnRun", b"this.readFile"))
+    path.write_bytes(saved.replace(b"btnRun", b"readFile"))
     events = project / "forms/Main.events.json"
     data = json.loads(events.read_text())
     data["bindings"].append({"widget":"deleted","signal":"clicked(bool)","handler":"Main.deleted_Click"})

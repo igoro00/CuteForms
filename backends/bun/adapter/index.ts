@@ -113,7 +113,8 @@ export interface LanguageAdapter {
   inspect(project: Project, source?: string): {
     project: Project; active: Project; issues: BindingIssue[]; methods: Record<string,string>;
   };
-  renameReferences(project: Project, oldName: string, newName: string): Edit & { count: number };
+  renameReferences(project: Project, oldName: string, newName: string):
+    Edit & { count: number; handlers: Record<string, string> };
   generateFormTypes(project: Project): void;
   generate(project: Project, additionalEdits?: Edit[], contract?: Project): void;
   ensureHandler(project: Project, widget: string, signal: string, restore: boolean): HandlerLocation;
@@ -127,7 +128,7 @@ export const adapter: LanguageAdapter = {
   },
   renameReferences(project, oldName, newName) {
     const file = join(project.root, "src", "Main.ts");
-    return renameReferences(file, read(file), oldName, newName);
+    return renameReferences(file, read(file), oldName, newName, project.bindings);
   },
   generateFormTypes(project) {
     apply(project, generated(project));
