@@ -53,7 +53,7 @@ try {
     await sleep(350);
     await page.mouse.click(...await point("input[name=text]"));
     await page.keyboard.press("Control+a");
-    await page.keyboard.type("Read file");
+    await page.keyboard.insertText("Read file");
     await page.keyboard.press("Enter");
     await sleep(250);
     await page.screenshot({path:process.env.DEMO_DIR+"/editor.png"});

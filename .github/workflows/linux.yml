@@ -34,6 +34,21 @@ jobs:
           (cd packages/vscode-extension && bun run package)
           (cd examples/Hello && ../../qtf publish --target linux-x64)
           tar -czf dist/linux-x64.tar.gz build/qtf-host build/qtf-preview examples/Hello/dist/Hello
+      - name: Install pinned VS Code for desktop tests
+        run: |
+          apt-get install -y --no-install-recommends curl libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxkbfile1 libxss1 libsecret-1-0
+          curl --fail --location --retry 3 https://update.code.visualstudio.com/1.100.3/linux-x64/stable -o /tmp/code.tar.gz
+          echo 'ad193cffdfb1df1bb14fff51ff92240bbe2b0c8c8c60484b8c479eb0d0b2a44d  /tmp/code.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/code.tar.gz -C /tmp
+      - name: Installed VSIX, native callback and Restricted Mode
+        timeout-minutes: 5
+        env:
+          CODE_DIR: /tmp/VSCode-linux-x64
+        run: |
+          export CODE_HOME="$CODE_DIR" PATH="/usr/lib/qt6/bin:$PATH"
+          xvfb-run -a -s '-screen 0 1700x960x24' sh packages/vscode-extension/test/run.sh
+          xvfb-run -a -s '-screen 0 1700x960x24' bash tests/e2e/run.sh
+          xvfb-run -a bash tests/e2e/trust.sh
       - uses: actions/upload-artifact@v4
         with:
           name: cuteforms-linux

@@ -27,6 +27,7 @@ exports.run = async () => {
   };
   await mouse("design");
   await waitFor(()=>vscode.window.activeTextEditor?.document.fileName.endsWith("/src/Main.ts"));
+  assert.match(fs.readFileSync(ui.fsPath,"utf8"), /<string>Read file<\/string>/);
   const editor = vscode.window.activeTextEditor;
   assert.match(editor.document.getText(),/async function pushButton1_Click\(checked: boolean\)/);
   await waitFor(()=>editor.selection.active.character===2);
@@ -48,9 +49,25 @@ exports.run = async () => {
     await waitFor(()=>fs.existsSync(result) && fs.readFileSync(result,"utf8")==="Hello from Bun\n");
     fs.unlinkSync(result);
   }
-  await cmd("cuteforms.run");
-  await check();
-  const elapsed = (Date.now()-Number(process.env.STARTED_MS))/1000;
+  // Wait for the previous Qt process to exit before looking for another
+  // window with the same title. Publishing can finish before the UI closes.
+  async function runInEditor() {
+    let finished;
+    const listener = vscode.tasks.onDidEndTaskProcess(event => {
+      if (event.execution.task.definition.type === "cuteforms") finished = event;
+    });
+    try {
+      await cmd("cuteforms.run");
+      await check();
+      const callbackTime = Date.now();
+      await waitFor(()=>finished);
+      assert.equal(finished.exitCode,0);
+      return callbackTime;
+    } finally {
+      listener.dispose();
+    }
+  }
+  const elapsed = (await runInEditor()-Number(process.env.STARTED_MS))/1000;
   console.log("First callback seconds",elapsed);
   await open();
   await mouse("again");
@@ -61,8 +78,7 @@ exports.run = async () => {
   const form = await vscode.workspace.openTextDocument(ui);
   await waitFor(()=>form.getText()===fs.readFileSync(ui.fsPath,"utf8"));
   await mouse("refined");
-  await cmd("cuteforms.run");
-  await check();
+  await runInEditor();
   await run(process.env.QTF_CLI,["publish","--target","linux-x64"],{cwd:root});
   const app = run(path.join(root,"dist/Reader/Reader"),[],{cwd:root,timeout:14000,env:{...process.env,PATH:"/usr/bin"}});
   await check();
