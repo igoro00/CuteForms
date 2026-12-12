@@ -16,10 +16,10 @@ function fixture() {
   const write = (file: string, value: string) => writeFileSync(join(root, file), value);
   const read = (file: string) => readFileSync(join(root, file), "utf8");
   mkdirSync(join(root, "src"));
-  write("src/main.ts", entrySource);
+  write("src/start.ts", entrySource);
   write("src/Main.ts", 'import { form } from "./generated/Main.generated";\n');
   write("qtforms.json", JSON.stringify({
-    schemaVersion: 1, name: "Hello", version: "0.1.0", backend: "bun", entrypoint: "src/main.ts",
+    schemaVersion: 1, name: "Hello", version: "0.1.0", backend: "bun", entrypoint: "src/start.ts",
     startupForm: "Main", forms: { Main: { ui: "Main.ui", events: "Main.events.json" } },
   }));
   write("Main.events.json", JSON.stringify({ schemaVersion: 1, form: "Main.ui", bindings: [] }));
@@ -76,6 +76,17 @@ test("failed generation preflight leaves source and bindings untouched", () => {
   const events = read("Main.events.json");
   write("src/generated/registry.ts", "my own file");
   expect(() => ensureHandler(root, "btnRun")).toThrow(/unmarked/);
+  expect(read("src/Main.ts")).toBe(source);
+  expect(read("Main.events.json")).toBe(events);
+});
+
+test("an externally removed binding cannot duplicate an existing exported handler", () => {
+  const { root, read, write } = fixture();
+  const events = read("Main.events.json");
+  ensureHandler(root, "btnRun");
+  const source = read("src/Main.ts");
+  write("Main.events.json", events);
+  expect(() => ensureHandler(root, "btnRun")).toThrow(/Unbound export/);
   expect(read("src/Main.ts")).toBe(source);
   expect(read("Main.events.json")).toBe(events);
 });
