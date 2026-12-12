@@ -1,7 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { accessSync, constants } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { generate, loadProject } from "../core/index.ts";
+
+import {
+  accessSync, constants, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
+  readSync, renameSync, rmSync, writeFileSync,
+} from "node:fs";
+import bunLicense from "./licenses/Bun-1.3.5.txt";
+import lgpl21 from "./licenses/LGPL-2.1.txt";
+import lgpl3 from "./licenses/LGPL-3.txt";
+import gpl3 from "./licenses/GPL-3.txt";
 
 const host = resolve(process.env.QTF_HOST ?? join(import.meta.dir, "../../build/qtf-host"));
 const preview = join(dirname(host), "qtf-preview");
@@ -20,11 +28,24 @@ export function doctor() {
     const result = spawnSync(file, args, { encoding: "utf8", timeout: 5000 });
     return result.status === 0 ? result.stdout.trim().split("\n")[0] : null;
   };
+  // Run a tiny trusted offscreen form to catch broken dynamic libraries or
+  // missing Qt platform plugins even on systems without development headers.
+  const probe = spawnSync(executable(preview), ["--render", "-"], {
+    cwd: dirname(preview),
+    env: { ...process.env, QT_QPA_PLATFORM: "offscreen" },
+    timeout: 5000,
+    input: '<ui version="4.0"><widget class="QWidget" name="Main"/></ui>',
+    encoding: "utf8",
+  });
+  if (probe.status !== 0)
+    throw Error("Qt preview failed. Check Qt runtime libraries and platform plugins. " +
+      (probe.error?.message ?? probe.stderr.slice(-500)));
   const report = {
     bun: Bun.version,
     target: process.platform + "-" + process.arch,
     host: executable(host),
     preview: executable(preview),
+    offscreen: true,
     qt: version("qmake6", "-query", "QT_VERSION"),
     cmake: version("cmake", "--version"),
     compiler: version("c++", "--version"),
@@ -53,15 +74,6 @@ export function launch(root: string, command: "run" | "preview") {
   }
   return { project: project.name };
 }
-
-import {
-  closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
-  readSync, renameSync, rmSync, writeFileSync,
-} from "node:fs";
-import bunLicense from "./licenses/Bun-1.3.5.txt";
-import lgpl21 from "./licenses/LGPL-2.1.txt";
-import lgpl3 from "./licenses/LGPL-3.txt";
-import gpl3 from "./licenses/GPL-3.txt";
 
 function notices(dir: string) {
   mkdirSync(dir);
