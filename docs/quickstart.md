@@ -110,7 +110,7 @@ if (path) await Bun.write(path, await this.output.getText());
 
 ## 4. Refine and publish
 
-Close the app. Open the saved file with `/usr/lib/qt6/bin/designer forms/Main.ui`, move the input and save. Check the refreshed form in VS Code, run again, then close the app.
+Close the app. Open the saved file with `/usr/lib/qt6/bin/designer forms/Main.ui`, move the input and save. Check the refreshed form in VS Code, run again, then close the app. If Qt Designer saves while the CuteForms designer has unsaved edits, VS Code asks whether to **Load from Disk** or **Keep My Changes** (which overwrites the file).
 
 In VS Code use **Publish** in the designer (or **CuteForms: Publish for Linux x64**). From a shell:
 

@@ -121,6 +121,8 @@ try{
    await delay(400);
    await mouse.click(...await point("textarea[name=tabs]"));
    await page.keyboard.press("Control+a");await page.keyboard.insertText("Ogólne\nSieć & Co\nTrzecia");await page.keyboard.press("Control+Enter");
+ }else if(process.argv[2].startsWith("notify:")){
+   await page.locator(".notifications-toasts").getByRole("button",{name:process.argv[2].slice(7)}).click({timeout:10000});
  }else if(process.argv[2]==="renameLabel"){
    await mouse.click(...await point("[data-widget=label1]"));
    await mouse.click(...await point("[name=name]"));

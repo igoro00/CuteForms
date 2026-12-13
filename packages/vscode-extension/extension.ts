@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { createProject } from "../cli/project.ts";
 import {
   disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
@@ -240,7 +240,30 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
     refresh();
     await window.showTextDocument(source,{viewColumn:panel.viewColumn,preview:false,selection:new vscode.Range(cursor,cursor)});
   }
+  // Another tool (usually Qt Designer) saved the form while designer edits are
+  // unsaved. Ask once instead of letting the next save hit a file conflict.
+  const watcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(Uri.file(dirname(doc.fileName)), basename(doc.fileName)));
+  let asking = false;
+  async function externalChange() {
+    if (asking || !doc.isDirty || !existsSync(doc.fileName)) return;
+    const disk = readFileSync(doc.fileName, "utf8").replace(/^\uFEFF/, "");
+    if (disk === doc.getText()) return;
+    asking = true;
+    try {
+      const answer = await window.showWarningMessage(
+        `${basename(doc.fileName)} was changed by another program while it has unsaved designer edits.`,
+        "Load from Disk", "Keep My Changes");
+      if (!answer || !doc.isDirty) return;
+      // Activate this form so the revert applies to it.
+      panel.reveal(panel.viewColumn, false);
+      if (answer === "Keep My Changes") await workspace.fs.writeFile(doc.uri, Buffer.from(doc.getText(), "utf8"));
+      await commands.executeCommand("workbench.action.files.revert");
+    } finally {
+      asking = false;
+    }
+  }
   const listeners = [
+    watcher, watcher.onDidChange(() => void externalChange()),
     workspace.onDidChangeTextDocument(e=>{ if(e.document===doc) refresh(); }),
     workspace.onDidSaveTextDocument(d=>{ if(d===doc || root && d.fileName.startsWith(root + sep)) refresh(); }),
     view.onDidReceiveMessage(async m => {

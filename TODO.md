@@ -27,7 +27,7 @@ Designer
 - [x] Multi-selection (Ctrl/Shift+click, rectangle, Ctrl+A), moving several controls, arrow-key nudging, delete selection.
 - [x] Clipboard: copy, cut, paste (also between forms), duplicate (Ctrl+D).
 - [ ] Layout editing: horizontal, vertical and grid layouts.
-- [ ] Robust external-edit handling (Designer saves while the form has unsaved designer edits).
+- [x] Robust external-edit handling: a save by Qt Designer during unsaved designer edits asks Load from Disk / Keep My Changes.
 
 Project and runtime
 - [ ] Multiple forms: `qtf form add NAME`, open/close forms from code.

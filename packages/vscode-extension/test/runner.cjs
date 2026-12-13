@@ -142,6 +142,27 @@ exports.run=async function() {
   assert.match(readFileSync(generated,"utf8"),/\["tabWidget1"\].*"setTabs"/);
   assert(await doc.save());
   console.log("Tab widget: switch page, drop onto a page, add a page passed");
+  // Qt Designer saves while the designer has unsaved edits: keep ours, then load theirs.
+  async function conflict(choice) {
+    const edit=new vscode.WorkspaceEdit();
+    const at=doc.getText().indexOf("Ogólne</string>");
+    assert(at>0);
+    edit.insert(ui,doc.positionAt(at),"Mine ");
+    assert(await vscode.workspace.applyEdit(edit));
+    assert(doc.isDirty);
+    const theirs=readFileSync(ui.fsPath,"utf8").replace("Ogólne</string>","Theirs</string>");
+    writeFileSync(ui.fsPath,theirs);
+    await mouse("notify:"+choice);
+    for(let i=0;i<50 && doc.isDirty;i++) await pause(100);
+    assert(!doc.isDirty);
+    return theirs;
+  }
+  await conflict("Keep My Changes");
+  assert.match(doc.getText(),/<string>Mine Ogólne<\/string>/);
+  assert.equal(readFileSync(ui.fsPath,"utf8"),doc.getText());
+  const theirs=await conflict("Load from Disk");
+  assert.equal(doc.getText(),theirs);
+  console.log("External save during unsaved edits: keep mine and load from disk passed");
   await mouse("window");
   const resized=doc.getText();
   assert.match(resized,/<string>Reader &amp; Writer<\/string>/);
