@@ -8,6 +8,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QUuid>
+#include <cstdio>
 #include <QProcess>
 #include <QTimer>
 
@@ -16,6 +20,12 @@ constexpr int maxFrame = 1024 * 1024;
 
 class Host : public QObject {
     QProcess child;
+    // The protocol runs over a private local socket (named pipe on Windows) if
+    // the backend connects, leaving its stdout free for logs. A backend that
+    // writes to stdout first, without connecting, uses stdio instead.
+    QLocalServer server;
+    QPointer<QLocalSocket> socket;
+    enum class Channel { Unknown, Stdio, Socket } channel = Channel::Unknown;
     QTimer startup;
     QTimer closeTimeout;
     Form form;
@@ -37,6 +47,8 @@ class Host : public QObject {
         startup.stop();
         closeTimeout.stop();
         if (form.window()) form.window()->hide();
+        server.close();
+        if (socket) socket->disconnectFromServer();
         child.closeWriteChannel();
         QTimer::singleShot(2000, this, [this] {
             if (child.state() != QProcess::NotRunning) {
@@ -51,8 +63,9 @@ class Host : public QObject {
         if (closing) return;
         message["jsonrpc"] = "2.0";
         auto bytes = QJsonDocument(message).toJson(QJsonDocument::Compact);
-        if (bytes.size() > maxFrame || child.bytesToWrite() > 4 * maxFrame ||
-            child.write(bytes + '\n') < 0) {
+        QIODevice *out = channel == Channel::Socket ? static_cast<QIODevice *>(socket.data()) : &child;
+        if (!out || bytes.size() > maxFrame || out->bytesToWrite() > 4 * maxFrame ||
+            out->write(bytes + '\n') < 0) {
             qCritical("Backend write failed or IPC queue limit exceeded");
             stop(true);
         }
@@ -203,8 +216,21 @@ class Host : public QObject {
         reply(value);
     }
 
-    void receive() {
+    void readStdout() {
         auto bytes = child.readAllStandardOutput();
+        if (channel == Channel::Unknown && !bytes.isEmpty()) {
+            channel = Channel::Stdio;
+            server.close();
+        }
+        if (channel == Channel::Socket) { // Ordinary program output: pass it through.
+            std::fwrite(bytes.constData(), 1, bytes.size(), stdout);
+            std::fflush(stdout);
+            return;
+        }
+        receive(bytes);
+    }
+
+    void receive(const QByteArray &bytes) {
         if (closing) return; // Drain late writes without retaining unbounded data.
         buffer += bytes;
         while (!closing) {
@@ -226,14 +252,30 @@ public:
         eventsPath = args.takeFirst();
         auto program = args.takeFirst();
         child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-        connect(&child, &QProcess::readyReadStandardOutput, this, &Host::receive);
+        connect(&child, &QProcess::readyReadStandardOutput, this, &Host::readStdout);
+        server.setSocketOptions(QLocalServer::UserAccessOption);
+        connect(&server, &QLocalServer::newConnection, this, [this] {
+            auto *peer = server.nextPendingConnection();
+            if (channel != Channel::Unknown) return peer->abort();
+            channel = Channel::Socket;
+            socket = peer;
+            server.close(); // Exactly one peer.
+            connect(peer, &QLocalSocket::readyRead, this, [this] { receive(socket->readAll()); });
+        });
+        auto env = QProcessEnvironment::systemEnvironment();
+        if (server.listen("cuteforms-" + QUuid::createUuid().toString(QUuid::WithoutBraces)))
+            env.insert("CUTEFORMS_IPC", server.fullServerName());
+        else
+            qWarning() << "Local socket unavailable, using stdio:" << server.errorString();
+        child.setProcessEnvironment(env);
         connect(&child, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
             qCritical() << "Backend error:" << child.errorString();
             if (e == QProcess::FailedToStart) QCoreApplication::exit(1);
             else stop(true);
         });
         connect(&child, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-            receive();
+            readStdout();
+            if (socket) receive(socket->readAll());
             if (!closing || code || status != QProcess::NormalExit || failed) {
                 qCritical() << "Backend session failed, child status" << code;
                 QCoreApplication::exit(code > 0 ? code : 1);

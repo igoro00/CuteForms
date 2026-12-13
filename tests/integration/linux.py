@@ -30,6 +30,7 @@ CALLBACK = '''
   await Bun.sleep(100);
   await this.btnRun.setText(title);
   await Bun.write(dir + "/result", await this.btnRun.getText());
+  Bun.spawnSync(["echo", "child stdout"], { stdout: "inherit" });
   await this.pick.setItems(["A", title]);
   await this.pick.setCurrentIndex(1);
   await this.count.setValue(42);
@@ -122,7 +123,7 @@ def exercise(command, cwd, probe, xy, local=False):
         env["PATH"] = "/usr/bin"
         assert not shutil.which("bun", path=env["PATH"])
     with subprocess.Popen(command, cwd=cwd, env=env, start_new_session=True,
-                          stderr=subprocess.PIPE, text=True) as process:
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as process:
         try:
             window = subprocess.check_output(
                 ["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Smoke$"],
@@ -160,14 +161,16 @@ def exercise(command, cwd, probe, xy, local=False):
                 time.sleep(0.05)
             assert (probe / "vetoed").exists() and process.poll() is None, "close not vetoed"
             close_window(window)
-            _, logs = process.communicate(timeout=6)
+            logs, _ = process.communicate(timeout=6)
             assert process.returncode == 0 and "callback" in logs and "user module loaded" in logs, logs
+            # Writes to stdout by user code and child processes are just logs.
+            assert "raw stdout before start" in logs and "child stdout" in logs, logs
             assert not backend.exists(), "backend orphaned"
             print("Native callback, file read, Unicode widget update and exit OK:", logs.strip())
         except BaseException:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)
-            print(process.communicate(timeout=3)[1])
+            print(process.communicate(timeout=3)[0])
             raise
 
 
@@ -191,7 +194,8 @@ def run(root, local):
     col = location["column"]
     lines[line] = lines[line][:col] + CALLBACK + lines[line][col:]
     source = "".join(lines).replace("extends MainForm {\n", "extends MainForm {" + MEMBERS, 1)
-    path.write_text('console.log("user module loaded");\n' + source)
+    path.write_text('process.stdout.write("raw stdout before start\\n");\n'
+                    'console.log("user module loaded");\n' + source)
     saved = path.read_bytes()
     assert not cli(project, "handler", "ensure", "Main", "btnRun", "clicked")["created"]
     assert path.read_bytes() == saved

@@ -4,9 +4,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets UiTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets UiTools Network)
 add_executable(qtf-host host/main.cpp host/form.cpp)
-target_link_libraries(qtf-host PRIVATE Qt6::Widgets Qt6::UiTools)
+target_link_libraries(qtf-host PRIVATE Qt6::Widgets Qt6::UiTools Qt6::Network)
 
 add_executable(qtf-preview renderer/main.cpp)
 target_link_libraries(qtf-preview PRIVATE Qt6::Widgets)

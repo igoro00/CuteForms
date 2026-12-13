@@ -32,7 +32,7 @@ Designer
 Project and runtime
 - [ ] Multiple forms: `qtf form add NAME`, open/close forms from code.
 - [x] `qtf backends list`.
-- [ ] Logging/IPC isolation: protocol on a dedicated channel so stray stdout cannot break the app.
+- [x] Logging/IPC isolation: protocol on a private local socket (named pipe on Windows); stdout is free for logs; stdio fallback for other peers.
 - [x] CLI-wrapper helpers: `this.runProcess([...], { output })` streams into a text edit; `appendText` on text edits.
 - [x] Reproducible Linux `tar.gz` from `qtf publish --target linux-x64 --archive`.
 

@@ -1,7 +1,7 @@
 # Experimental wire v1
 
 Host invocation: qtf-host UI EVENTS PROGRAM [ARGS...] (no arguments for packaged mode, adjacent resources/Main.ui, resources/Main.events.json, runtime/backend).
-Backend stdout and stdin carry JSON-RPC 2.0 objects, LF-delimited UTF-8 (1 MiB maximum excluding LF), no batches. Logs only on stderr. Fatal framing, malformed JSON, unexpected exit or missing handshake within 10 seconds terminates session with failure. Positive increasing integer ids per sender (up to 2^31-1), responses matched by id. Invalid method -32601, invalid params/state -32602, internal -32603. Unknown operations forbidden.
+Transport: the host sets `CUTEFORMS_IPC` to the name of a private local socket (Unix domain socket, or named pipe on Windows; current user only, one connection). A backend that connects to it before writing to stdout uses the socket in both directions, and its stdout and stderr are ordinary logs passed through by the host. A backend that writes to stdout first, or when `CUTEFORMS_IPC` is absent, uses stdout and stdin instead and must keep logs on stderr. Either channel carries JSON-RPC 2.0 objects, LF-delimited UTF-8 (1 MiB maximum excluding LF), no batches. Fatal framing, malformed JSON, unexpected exit or missing handshake within 10 seconds terminates session with failure. Positive increasing integer ids per sender (up to 2^31-1), responses matched by id. Invalid method -32601, invalid params/state -32602, internal -32603. Unknown operations forbidden.
 
 Backend sends requests in order, waiting for each startup response:
 1. initialize {"version":1} -> {"version":1,"capabilities":["widgets","dialogs","messageBox"]}. Ignore unknown capabilities.

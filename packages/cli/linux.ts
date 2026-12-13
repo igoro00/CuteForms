@@ -111,7 +111,7 @@ function notices(dir: string) {
     "LGPL-3.txt": lgpl3,
     "GPL-3.txt": gpl3,
     "README.txt": `Linux x64 CuteForms development distribution
-The launcher dynamically links system Qt 6 Core, Gui, Widgets and UiTools.
+The launcher dynamically links system Qt 6 Core, Gui, Widgets, UiTools and Network.
 Install a compatible Qt 6 runtime including a platform plugin. Tested on
 Debian 13 with Qt 6.8.2 and X11, and on Arch with Qt 6.12 on X11 and native
 Wayland (KWin). For native Wayland install the Qt Wayland platform plugin
