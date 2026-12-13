@@ -132,8 +132,8 @@ function page(webview: vscode.Webview, directory: vscode.Uri) {
 function patch(value:unknown):Partial<Widget> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid update");
   for (const [k,v] of Object.entries(value)) {
-    if (k === "text" && typeof v === "string" && v.length <= 65536) continue;
-    if (["enabled","visible","checked"].includes(k) && typeof v === "boolean") continue;
+    if (["text","toolTip","placeholderText"].includes(k) && typeof v === "string" && v.length <= 65536) continue;
+    if (["enabled","visible","checked","readOnly"].includes(k) && typeof v === "boolean") continue;
     if (["value","minimum","maximum","currentIndex","currentRow"].includes(k) && Number.isInteger(v)) continue;
     if (k === "items" && Array.isArray(v) && v.every(i => typeof i === "string")) continue;
     if (["x","y","width","height"].includes(k) && Number.isSafeInteger(v) && Math.abs(v)<=32767) continue;

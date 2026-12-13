@@ -149,13 +149,15 @@ function label(w:Widget) {
   if (w.className === "QComboBox") return w.items[w.currentIndex] ?? "";
   if (w.className === "QListWidget") return w.items.map((item, i) => (i === w.currentRow ? "▸ " : "  ") + item).join("\n");
   if (w.className === "QSpinBox") return String(w.value);
+  if (!w.text && w.placeholderText) return w.placeholderText;
   if (w.className === "QProgressBar") return Math.round(100 * (w.value - w.minimum) / Math.max(1, w.maximum - w.minimum)) + "%";
   return w.text;
 }
 
 function control(w:Widget) {
   const item = element("div",canvas);
-  element("span",item,label(w));
+  element("span",item,label(w)).classList.toggle("placeholder", !w.text && !!w.placeholderText);
+  if (w.toolTip) item.title = w.toolTip;
   if (w.className === "QProgressBar")
     item.style.setProperty("--fill", Math.max(0, Math.min(100, 100 * (w.value - w.minimum) / Math.max(1, w.maximum - w.minimum))) + "%");
   const handle = element("i",item);

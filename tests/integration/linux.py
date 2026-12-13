@@ -35,8 +35,10 @@ CALLBACK = '''
   await this.progress.setValue(await this.count.getValue());
   await this.rows.setItems(["Jeden", title]);
   await this.rows.setCurrentRow(1);
+  await this.progress.setToolTip(title);
   await Bun.write(dir + "/choices", JSON.stringify([await this.pick.getItems(),
-    await this.pick.getCurrentIndex(), await this.progress.getValue(), await this.rows.getItems()]));
+    await this.pick.getCurrentIndex(), await this.progress.getValue(), await this.rows.getItems(),
+    await this.progress.getToolTip()]));
   await Bun.write(dir + "/pid", String(process.pid));
 '''
 # Lifecycle: load before show, and veto the first user close.
@@ -140,7 +142,7 @@ def exercise(command, cwd, probe, xy, local=False):
             assert pid.exists(), "Bun callback did not finish"
             assert (probe / "result").read_text() == title
             assert (probe / "loaded").exists()
-            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42, ["Jeden", title]]
+            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42, ["Jeden", title], title]
             deadline = time.monotonic() + 5
             while not (probe / "count").exists() and time.monotonic() < deadline:
                 time.sleep(0.05)

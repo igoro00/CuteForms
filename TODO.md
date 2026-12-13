@@ -20,7 +20,7 @@ Controls and dialogs
 - [ ] TableWidget.
 - [ ] GroupBox and nested containers (move controls into and out of a container).
 - [ ] Tabs (QTabWidget pages).
-- [ ] Broader properties: tooltip, placeholder text, read-only, alignment-free basics.
+- [x] Broader properties: tooltip (all), placeholder text and read-only (line and text edits; read-only spin box).
 
 Designer
 - [x] Snap to grid while dragging and resizing (10 px, hold Alt for pixel precision).

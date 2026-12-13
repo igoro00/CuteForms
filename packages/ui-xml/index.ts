@@ -27,6 +27,9 @@ export type Widget = {
   currentIndex: number;
   currentRow: number;
   items: string[];
+  toolTip: string;
+  placeholderText: string;
+  readOnly: boolean;
   editable: boolean;
   window?: WindowProperties;
 };
@@ -45,32 +48,34 @@ type Metadata = {
 export const propertyTypes: Record<string, "string" | "bool" | "number" | "items"> = {
   text: "string", enabled: "bool", visible: "bool", checked: "bool",
   minimum: "number", maximum: "number", value: "number", currentIndex: "number", currentRow: "number", items: "items",
+  toolTip: "string", placeholderText: "string", readOnly: "bool",
 };
 
-const common = ["enabled", "visible", "text"];
+const common = ["enabled", "visible", "text", "toolTip"];
+const editor = [...common, "placeholderText", "readOnly"];
 // Minimum and maximum precede value: Qt applies properties in document order.
-const range = ["enabled", "visible", "minimum", "maximum", "value"];
+const range = ["enabled", "visible", "toolTip", "minimum", "maximum", "value"];
 export const registry: Record<string, Metadata> = Object.assign(Object.create(null), {
   QPushButton: { width: 120, height: 32, text: "Button", signal: "clicked(bool)", params: ["checked: boolean"], properties: common },
-  QLineEdit: { width: 180, height: 32, text: "", signal: "textChanged(QString)", params: ["text: string"], properties: common },
-  QTextEdit: { width: 220, height: 100, text: "", signal: "textChanged()", params: [], properties: common },
+  QLineEdit: { width: 180, height: 32, text: "", signal: "textChanged(QString)", params: ["text: string"], properties: editor },
+  QTextEdit: { width: 220, height: 100, text: "", signal: "textChanged()", params: [], properties: editor },
   QLabel: { width: 120, height: 24, text: "Label", signal: null, params: [], properties: common },
   QCheckBox: { width: 140, height: 32, text: "Check box", signal: "toggled(bool)", params: ["checked: boolean"], properties: [...common, "checked"] },
   QComboBox: { width: 160, height: 32, text: "", signal: "currentIndexChanged(int)", params: ["index: number"],
-    properties: ["enabled", "visible", "items", "currentIndex"], defaults: { items: ["Item 1", "Item 2"], currentIndex: 0 } },
+    properties: ["enabled", "visible", "toolTip", "items", "currentIndex"], defaults: { items: ["Item 1", "Item 2"], currentIndex: 0 } },
   QSpinBox: { width: 100, height: 32, text: "", signal: "valueChanged(int)", params: ["value: number"],
-    properties: range, defaults: { minimum: 0, maximum: 99, value: 0 } },
+    properties: [...range, "readOnly"], defaults: { minimum: 0, maximum: 99, value: 0 } },
   QProgressBar: { width: 200, height: 24, text: "", signal: null, params: [], properties: range,
     defaults: { minimum: 0, maximum: 100, value: 0 } },
   QListWidget: { width: 200, height: 120, text: "", signal: "currentRowChanged(int)", params: ["row: number"],
-    properties: ["enabled", "visible", "items", "currentRow"], defaults: { items: ["Item 1", "Item 2", "Item 3"] } },
+    properties: ["enabled", "visible", "toolTip", "items", "currentRow"], defaults: { items: ["Item 1", "Item 2", "Item 3"] } },
 });
 
 export function newWidget(className: string, name: string, x: number, y: number): Widget {
   const meta = registry[className];
   if (!meta) throw Error("Unsupported control");
   return { name, className, x, y, width: meta.width, height: meta.height, text: meta.text, editable: true,
-    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [],
+    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], toolTip: "", placeholderText: "", readOnly: false,
     ...meta.defaults };
 }
 
@@ -145,6 +150,7 @@ function parse(xml: string) {
       if (!["true", "false"].includes(field.text.trim())) throw Error("Invalid " + key + " of " + name);
       return field.text.trim() === "true";
     };
+    const string = (key: string) => property(node, key)?.children.find(c => c.tag === "string")?.text ?? "";
     const int = (key: string, fallback: number) => {
       const field = property(node, key)?.children.find(c => c.tag === "number");
       return field ? number("number", fallback, property(node, key)) : fallback;
@@ -161,6 +167,7 @@ function parse(xml: string) {
       minimum: int("minimum", 0), maximum: int("maximum", className === "QProgressBar" ? 100 : 99),
       value: int("value", 0), currentIndex: int("currentIndex", className === "QComboBox" && items.length ? 0 : -1),
       currentRow: int("currentRow", -1), items,
+      toolTip: string("toolTip"), placeholderText: string("placeholderText"), readOnly: flag("readOnly", false),
     };
     if (node === root && absolute) {
       const size = (propertyName: string, key: string, fallback: number) => {
@@ -314,8 +321,10 @@ export function addWidget(xml: string, widget: Widget): string {
   const fields: Partial<Widget> = { x: widget.x, y: widget.y, width: widget.width, height: widget.height };
   for (const key of metadata.properties) {
     const value = widget[key as keyof Widget];
-    // Write only non-default flags and empty lists; always write text and numbers.
-    if (propertyTypes[key] === "bool" ? value !== (key !== "checked") : !(Array.isArray(value) && !value.length))
+    // Write only non-default flags, lists and optional strings; always write text and numbers.
+    const kind = propertyTypes[key];
+    if (kind === "bool" ? value !== (key !== "checked" && key !== "readOnly")
+        : kind === "number" || key === "text" || (value as string | string[]).length)
       Object.assign(fields, { [key]: value });
   }
   const tag = '<widget class="' + widget.className + '" name="' + widget.name + '"></widget>\n';

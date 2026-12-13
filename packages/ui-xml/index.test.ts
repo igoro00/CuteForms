@@ -53,6 +53,11 @@ test("toolbox widgets support typed edits and XML text", () => {
   expect(text.match(/<item>/g)).toHaveLength(4);
   expect(() => updateWidget(text, "myQComboBox2", { items: [1 as unknown as string] })).toThrow(/items/);
   expect(parseUi(deleteWidget(text, "myQComboBox2")).some(w => w.name === "myQComboBox2")).toBe(false);
+  // Optional strings and flags are written only when set, and round-trip.
+  expect(text).not.toContain('"toolTip"');
+  text = updateWidget(text, "myQLineEdit2", { toolTip: "Ścieżka <pliku>", placeholderText: "np. input.txt", readOnly: true });
+  expect(parseUi(text).find(w => w.name === "myQLineEdit2")).toMatchObject({ toolTip: "Ścieżka <pliku>", placeholderText: "np. input.txt", readOnly: true });
+  expect(() => updateWidget(text, "myQLabel2", { readOnly: true })).toThrow(/Unsupported property/);
   // Numbers are integers; a range added later lands before the value so Qt does not clamp it.
   expect(() => updateWidget(text, "myQSpinBox2", { value: 1.5 })).toThrow(/value/);
   const designer = xml.replace("/>", `><widget class="QSpinBox" name="spin"><property name="value"><number>150</number></property></widget></widget>`);

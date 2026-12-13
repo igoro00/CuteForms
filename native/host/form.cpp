@@ -125,6 +125,13 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
             list->clear();
             list->addItems(items);
         }
+    } else if (key == "toolTip" || ((key == "placeholderText" || key == "readOnly") &&
+               (qobject_cast<QLineEdit *>(widget) || qobject_cast<QTextEdit *>(widget) ||
+                (key == "readOnly" && qobject_cast<QSpinBox *>(widget))))) {
+        const bool flag = key == "readOnly";
+        if (write && (flag ? !value.isBool() : !value.isString())) return QJsonValue::Undefined;
+        if (!write) return QJsonValue::fromVariant(widget->property(key.toLatin1()));
+        widget->setProperty(key.toLatin1(), value.toVariant());
     } else if (key == "text" && (combo || list || ranged)) {
         return QJsonValue::Undefined;
     } else if (key == "text") {

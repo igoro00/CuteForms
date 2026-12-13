@@ -44,6 +44,11 @@ private slots:
         QVERIFY(write("input", "text", 123).isUndefined());
         QVERIFY(write("status", "styleSheet", "color: red").isUndefined());
         QVERIFY(write("toggle", "checked", "true").isUndefined());
+        QVERIFY(write("input", "placeholderText", "Szukaj…").isNull());
+        QCOMPARE(read("input", "placeholderText"), QJsonValue("Szukaj…"));
+        QVERIFY(write("output", "readOnly", true).isNull());
+        QCOMPARE(read("output", "readOnly"), QJsonValue(true));
+        QVERIFY(write("toggle", "placeholderText", "x").isUndefined());
         QVERIFY(events.isEmpty());
 
         auto *button = form.window()->findChild<QPushButton *>("run");
@@ -117,6 +122,14 @@ private slots:
         QVERIFY(read("pick", "text").isUndefined());
         QVERIFY(read("progress", "currentIndex").isUndefined());
         QVERIFY(read("pick", "currentRow").isUndefined());
+        QVERIFY(write("pick", "toolTip", "Wybierz").isNull());
+        QCOMPARE(read("pick", "toolTip"), QJsonValue("Wybierz"));
+        QCOMPARE(read("count", "readOnly"), QJsonValue(false));
+        QVERIFY(write("count", "readOnly", true).isNull());
+        QCOMPARE(read("count", "readOnly"), QJsonValue(true));
+        QVERIFY(write("count", "readOnly", "yes").isUndefined());
+        QVERIFY(write("count", "placeholderText", "x").isUndefined());
+        QVERIFY(write("pick", "readOnly", true).isUndefined());
         QVERIFY(write("rows", "currentRow", 0).isNull());
         QVERIFY(write("rows", "items", QJsonArray{"Ż"}).isNull());
         QCOMPARE(read("rows", "items"), QJsonValue(QJsonArray{"Ż"}));

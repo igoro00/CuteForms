@@ -85,6 +85,12 @@ class Preview {
                 if (key == "visible" && !on) widget->hide();
                 if (key == "checked")
                     if (auto box = qobject_cast<QCheckBox *>(widget)) box->setChecked(on);
+            } else if (type == u"string" && key == "placeholderText" &&
+                       (qobject_cast<QLineEdit *>(widget) || qobject_cast<QTextEdit *>(widget))) {
+                widget->setProperty("placeholderText", xml.readElementText().left(4096));
+            } else if (type == u"bool" && key == "readOnly" && (qobject_cast<QLineEdit *>(widget) ||
+                       qobject_cast<QTextEdit *>(widget) || qobject_cast<QSpinBox *>(widget))) {
+                widget->setProperty("readOnly", xml.readElementText() == "true");
             } else if (type == u"string" && (key == "text" || key == "plainText" || key == "windowTitle")) {
                 auto value = xml.readElementText().left(4096);
                 if (key == "windowTitle") widget->setWindowTitle(value);

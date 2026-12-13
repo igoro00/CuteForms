@@ -177,7 +177,10 @@
                 "maximum",
                 "currentIndex",
                 "items",
-                "currentRow"
+                "currentRow",
+                "toolTip",
+                "placeholderText",
+                "readOnly"
               ]
             }
           },
@@ -232,7 +235,10 @@
                 "maximum",
                 "currentIndex",
                 "items",
-                "currentRow"
+                "currentRow",
+                "toolTip",
+                "placeholderText",
+                "readOnly"
               ]
             },
             "value": {

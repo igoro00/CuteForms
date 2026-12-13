@@ -61,7 +61,7 @@ TypeScript checks the control, the signal and the parameter types. Keep one hand
 | ProgressBar | same value and range methods as SpinBox | none |
 | ListWidget | `getItems()`, `setItems([...])`, `getCurrentRow()`, `setCurrentRow(i)` (-1 = none) | `name_CurrentRowChanged(row: number)` |
 
-Edit list and combo box items the same way. All controls also have `getEnabled`/`setEnabled` and `getVisible`/`setVisible`. Edit combo box items in the inspector, one per line; press Ctrl+Enter or leave the field to apply. Values outside the range are clamped by Qt. Setting values from code also fires the control's event.
+Edit list and combo box items the same way. All controls also have `getEnabled`/`setEnabled`, `getToolTip`/`setToolTip`; line and text edits add `getPlaceholderText`/`setPlaceholderText` and `getReadOnly`/`setReadOnly` (also on spin boxes), and `getVisible`/`setVisible`. Edit combo box items in the inspector, one per line; press Ctrl+Enter or leave the field to apply. Values outside the range are clamped by Qt. Setting values from code also fires the control's event.
 
 ### Errors
 
