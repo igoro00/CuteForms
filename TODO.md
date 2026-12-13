@@ -10,6 +10,36 @@
 
 See the [quickstart](docs/quickstart.md#choose-your-own-method-name) for examples and migration.
 
+## MVP (AGENTS.md stage 3)
+
+Each item ships as its own commit with tests, pushed to `master` after CI passes.
+
+Controls and dialogs
+- [x] ComboBox, SpinBox, ProgressBar, ListWidget.
+- [x] Native file dialogs (open, save, filters) and message boxes.
+- [ ] TableWidget.
+- [ ] GroupBox and nested containers (move controls into and out of a container).
+- [ ] Tabs (QTabWidget pages).
+- [ ] Broader properties: tooltip, placeholder text, read-only, alignment-free basics.
+
+Designer
+- [ ] Snap to grid while dragging and resizing.
+- [ ] Multi-selection, moving several controls, delete selection.
+- [ ] Clipboard: copy, cut, paste, duplicate.
+- [ ] Layout editing: horizontal, vertical and grid layouts.
+- [ ] Robust external-edit handling (Designer saves while the form has unsaved designer edits).
+
+Project and runtime
+- [ ] Multiple forms: `qtf form add NAME`, open/close forms from code.
+- [ ] `qtf backends list`.
+- [ ] Logging/IPC isolation: protocol on a dedicated channel so stray stdout cannot break the app.
+- [ ] CLI-wrapper helpers: run a subprocess and stream its output into a control.
+- [ ] Reproducible Linux `tar.gz` from `qtf publish --archive`.
+
+Windows (needs native Windows runners; GitHub Actions `windows-latest` may suffice)
+- [ ] Native Windows build of host and preview in CI.
+- [ ] Portable ZIP with `windeployqt`, Windows VSIX and GUI smoke tests.
+
 ## Error handling follow-up
 
 - [ ] Detect stale references outside `src/Main.ts`.
