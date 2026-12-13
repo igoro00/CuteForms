@@ -112,6 +112,26 @@ exports.run=async function() {
   assert.match(doc.getText(),/name="comboBox1"[\s\S]*name="spinBox1"/);
   assert(await doc.save());
   console.log("Multi-selection move, arrow nudge, duplicate, undo, copy/paste and band delete passed");
+  // Nesting: which widget element directly contains `name`.
+  const parentOf=(text,name)=>{
+    const stack=[];
+    for(const m of text.matchAll(/<widget\b[^>]*name="([^"]+)"[^>]*?(\/?)>|<\/widget>/g)){
+      if(!m[1]){stack.pop();continue;}
+      if(m[1]===name) return stack.at(-1);
+      if(!m[2]) stack.push(m[1]);
+    }
+  };
+  await mouse("groupIn");
+  assert.equal(parentOf(doc.getText(),"label2"),"groupBox1");
+  assert.deepEqual(geom("label2"),[40,50]);
+  assert.match(widgetXml("groupBox1"),/<property name="title"><string>GroupBox<\/string>/);
+  const inside=doc.getText();
+  await mouse("groupOut");
+  assert.equal(parentOf(doc.getText(),"label2"),"Main");
+  await cmd("undo");
+  assert.equal(doc.getText(),inside);
+  assert(await doc.save());
+  console.log("Group box: drop into, drag out, undo passed");
   await mouse("window");
   const resized=doc.getText();
   assert.match(resized,/<string>Reader &amp; Writer<\/string>/);

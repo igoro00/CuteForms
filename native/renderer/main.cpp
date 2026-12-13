@@ -2,6 +2,7 @@
 #include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGroupBox>
 #include <QProgressBar>
 #include <QSpinBox>
 #include <QElapsedTimer>
@@ -92,6 +93,8 @@ class Preview {
             } else if (type == u"bool" && key == "readOnly" && (qobject_cast<QLineEdit *>(widget) ||
                        qobject_cast<QTextEdit *>(widget) || qobject_cast<QSpinBox *>(widget))) {
                 widget->setProperty("readOnly", xml.readElementText() == "true");
+            } else if (type == u"string" && key == "title" && qobject_cast<QGroupBox *>(widget)) {
+                static_cast<QGroupBox *>(widget)->setTitle(xml.readElementText().left(4096));
             } else if (type == u"string" && (key == "text" || key == "plainText" || key == "windowTitle")) {
                 auto value = xml.readElementText().left(4096);
                 if (key == "windowTitle") widget->setWindowTitle(value);
@@ -153,6 +156,7 @@ class Preview {
         else if (parent && type == u"QProgressBar") w = new QProgressBar(parent);
         else if (parent && type == u"QListWidget") w = new QListWidget(parent);
         else if (parent && type == u"QTableWidget") w = new QTableWidget(parent);
+        else if (parent && type == u"QGroupBox") w = new QGroupBox(parent);
         else if (parent && type == u"QLabel") {
             auto label = new QLabel(parent);
             label->setTextFormat(Qt::PlainText);

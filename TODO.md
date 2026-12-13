@@ -18,7 +18,7 @@ Controls and dialogs
 - [x] ComboBox, SpinBox, ProgressBar, ListWidget.
 - [x] Native file dialogs (open, save, filters) and message boxes.
 - [x] TableWidget (columns, rows of text cells, `cellClicked(int,int)`).
-- [ ] GroupBox and nested containers (move controls into and out of a container).
+- [x] GroupBox and nested containers (drop into, drag out, nested boxes; boxes with Designer layouts stay Designer-only inside).
 - [ ] Tabs (QTabWidget pages).
 - [x] Broader properties: tooltip (all), placeholder text and read-only (line and text edits; read-only spin box).
 

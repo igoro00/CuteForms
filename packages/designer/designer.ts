@@ -178,8 +178,26 @@ function label(w:Widget) {
   return w.text;
 }
 
+// The innermost group box under a point (excluding one control and its contents), else the form.
+function containerAt(x:number, y:number, exclude?:HTMLElement) {
+  const boxes = [...canvas.querySelectorAll<HTMLElement>(".QGroupBox[data-widget]")]
+    .filter(el => !(exclude && (el === exclude || exclude.contains(el))));
+  const hit = boxes.reverse().find(el => {
+    const r = el.getBoundingClientRect();
+    return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+  });
+  return { name: hit?.dataset.widget ?? "", el: hit ?? canvas };
+}
+
+// Position of a screen point relative to a container's content area.
+function relative(el:HTMLElement, x:number, y:number) {
+  const r = el.getBoundingClientRect();
+  return { x: x - r.left - el.clientLeft, y: y - r.top - el.clientTop };
+}
+
 function control(w:Widget) {
-  const item = element("div",canvas);
+  const holder = w.parent ? canvas.querySelector<HTMLElement>(`[data-widget="${w.parent}"]`) ?? canvas : canvas;
+  const item = element("div",holder);
   element("span",item,label(w)).classList.toggle("placeholder", !w.text && !!w.placeholderText);
 
   if (w.className === "QProgressBar")
@@ -195,6 +213,7 @@ function control(w:Widget) {
   item.ondblclick = () => {if(metadata[w.className]?.signal) send("handler",{name:w.name});};
   item.onpointerdown = e=>{
     if (e.button !== 0) return;
+    e.stopPropagation(); // Not the enclosing group box.
     if (e.ctrlKey || e.shiftKey) {
       const names = new Set(group);
       if (names.has(w.name)) names.delete(w.name); else names.add(w.name);
@@ -220,8 +239,16 @@ function control(w:Widget) {
           place(canvas.querySelector<HTMLElement>(`[data-widget="${o.name}"]`)!,{...o,x:Math.max(0,o.x+ddx),y:Math.max(0,o.y+ddy)});
       }
     };
-    item.onpointerup = () => {
+    item.onpointerup = up => {
       item.onpointermove = null;
+      // Dropped into a different group box (or out onto the form): reparent.
+      const target = !resize && !others.length ? containerAt(up.clientX, up.clientY, item) : undefined;
+      if (target && target.name !== w.parent) {
+        const box = item.getBoundingClientRect();
+        const at = relative(target.el, box.left, box.top);
+        const g = grid(up);
+        return send("move",{parent:target.name, x:Math.max(0,g(at.x)), y:Math.max(0,g(at.y))});
+      }
       if (!resize && others.length) { if (ddx || ddy) moveGroup(ddx,ddy); }
       else if(Object.entries(patch).some(([k,v])=>w[k as keyof Widget]!==v)) send("update",{patch});
     };
@@ -257,9 +284,11 @@ function toolbox() {
         ghost.remove();
         if (!dragged) return;
         const rect = canvas.getBoundingClientRect();
+        if (up.clientX<rect.left || up.clientY<rect.top || up.clientX>=rect.right || up.clientY>=rect.bottom) return;
+        const target = containerAt(up.clientX, up.clientY);
+        const at = relative(target.el, up.clientX, up.clientY);
         const g = grid(up);
-        const x = g(up.clientX-rect.x), y = g(up.clientY-rect.y);
-        if (x>=0 && y>=0 && x<rect.width && y<rect.height) send("add",{className,x,y});
+        send("add",{className,x:Math.max(0,g(at.x)),y:Math.max(0,g(at.y)),parent:target.name});
       };
     };
     tool.onclick = e=>{
@@ -281,9 +310,14 @@ canvas.onpointerdown = e=>{
   canvas.onpointermove = m=>place(band,box(m));
   canvas.onpointerup = m=>{
     canvas.onpointermove = null;
+
+    const r = band.getBoundingClientRect();
+    // Screen rectangles, so controls inside group boxes are hit where they appear.
+    const hit = editable().map(w=>w.name).filter(n=>{
+      const c = canvas.querySelector<HTMLElement>(`[data-widget="${n}"]`)!.getBoundingClientRect();
+      return c.left < r.right && r.left < c.right && c.top < r.bottom && r.top < c.bottom;
+    });
     band.remove();
-    const r = box(m);
-    const hit = editable().filter(w=>w.x < r.x+r.width && r.x < w.x+w.width && w.y < r.y+r.height && r.y < w.y+w.height).map(w=>w.name);
     select(hit.at(-1) ?? "", hit);
   };
 };

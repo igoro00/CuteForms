@@ -40,10 +40,13 @@ CALLBACK = '''
   await this.progress.setToolTip(title);
   await this.grid.setColumns(["Name", "Value"]);
   await this.grid.setRows([[title, "1"], ["only"]]);
+  await this.box.setText(title);
+  await this.inside.setChecked(true);
   const proc = await this.runProcess(["sh", "-c", "printf 'one\\n'; printf 'two\\n' >&2; exit 4"], { output: this.log });
   await Bun.write(dir + "/choices", JSON.stringify([await this.pick.getItems(),
     await this.pick.getCurrentIndex(), await this.progress.getValue(), await this.rows.getItems(),
-    await this.progress.getToolTip(), proc.exitCode, (await this.log.getText()).split("\\n").sort(), await this.grid.getRows()]));
+    await this.progress.getToolTip(), proc.exitCode, (await this.log.getText()).split("\\n").sort(), await this.grid.getRows(),
+    await this.box.getText(), await this.inside.getChecked()]));
   await Bun.write(dir + "/pid", String(process.pid));
 '''
 # Lifecycle: load before show, and veto the first user close.
@@ -147,7 +150,7 @@ def exercise(command, cwd, probe, xy, local=False):
             assert pid.exists(), "Bun callback did not finish"
             assert (probe / "result").read_text() == title
             assert (probe / "loaded").exists()
-            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42, ["Jeden", title], title, 4, ["", "one", "two"], [[title, "1"], ["only", ""]]]
+            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42, ["Jeden", title], title, 4, ["", "one", "two"], [[title, "1"], ["only", ""]], title, True]
             deadline = time.monotonic() + 5
             while not (probe / "count").exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
@@ -186,6 +189,12 @@ def run(root, local):
         w = ET.SubElement(form.find("widget"), "widget", {"class": cls, "name": name})
         rect = ET.SubElement(ET.SubElement(w, "property", {"name": "geometry"}), "rect")
         for k, v in zip("x y width height".split(), [20, 200 + 40 * i, 160, 32]):
+            ET.SubElement(rect, k).text = str(v)
+    box = ET.SubElement(form.find("widget"), "widget", {"class": "QGroupBox", "name": "box"})
+    inside = ET.SubElement(box, "widget", {"class": "QCheckBox", "name": "inside"})
+    for w, (x, y) in [(box, (400, 20)), (inside, (10, 25))]:
+        rect = ET.SubElement(ET.SubElement(w, "property", {"name": "geometry"}), "rect")
+        for k, v in zip("x y width height".split(), [x, y, 150, 60 if w is box else 24]):
             ET.SubElement(rect, k).text = str(v)
     form.write(ui, encoding="utf-8")
     location = cli(project, "handler", "ensure", "Main", "btnRun", "clicked")

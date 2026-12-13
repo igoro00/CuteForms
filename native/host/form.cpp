@@ -2,6 +2,7 @@
 #include <cmath>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QGroupBox>
 #include <QProgressBar>
 #include <QSpinBox>
 #include <QFile>
@@ -35,7 +36,7 @@ public:
         if (type == "QPushButton" || type == "QCheckBox" || type == "QTextEdit" ||
             type == "QLabel" || type == "QLineEdit" || type == "QComboBox" ||
             type == "QSpinBox" || type == "QProgressBar" || type == "QListWidget" ||
-            type == "QTableWidget")
+            type == "QTableWidget" || type == "QGroupBox")
             controls.insert(name, w);
         return w;
     }
@@ -206,8 +207,10 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
             if (!write) return area->toPlainText();
             area->setPlainText(value.toString());
         } else {
-            if (!write) return widget->property("text").toString();
-            widget->setProperty("text", value.toString());
+            // A group box's text is its title.
+            const char *name = qobject_cast<QGroupBox *>(widget) ? "title" : "text";
+            if (!write) return widget->property(name).toString();
+            widget->setProperty(name, value.toString());
         }
     } else {
         if (write && !value.isBool()) return QJsonValue::Undefined;

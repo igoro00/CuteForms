@@ -33,6 +33,8 @@ export type Widget = {
   placeholderText: string;
   readOnly: boolean;
   editable: boolean;
+  /** Containing group box, or "" for the form itself. Coordinates are relative to it. */
+  parent: string;
   window?: WindowProperties;
 };
 
@@ -73,6 +75,8 @@ export const registry: Record<string, Metadata> = Object.assign(Object.create(nu
   QTableWidget: { width: 300, height: 150, text: "", signal: "cellClicked(int,int)", params: ["row: number", "column: number"],
     properties: ["enabled", "visible", "toolTip", "columns", "rows"],
     defaults: { columns: ["Column 1", "Column 2"], rows: [["", ""], ["", ""]] } },
+  QGroupBox: { width: 220, height: 140, text: "GroupBox", signal: null, params: [],
+    properties: ["enabled", "visible", "text", "toolTip"] },
   QListWidget: { width: 200, height: 120, text: "", signal: "currentRowChanged(int)", params: ["row: number"],
     properties: ["enabled", "visible", "toolTip", "items", "currentRow"], defaults: { items: ["Item 1", "Item 2", "Item 3"] } },
 });
@@ -81,7 +85,7 @@ export function newWidget(className: string, name: string, x: number, y: number)
   const meta = registry[className];
   if (!meta) throw Error("Unsupported control");
   return { name, className, x, y, width: meta.width, height: meta.height, text: meta.text, editable: true,
-    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], columns: [], rows: [], toolTip: "", placeholderText: "", readOnly: false,
+    parent: "", enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], columns: [], rows: [], toolTip: "", placeholderText: "", readOnly: false,
     ...meta.defaults };
 }
 
@@ -134,8 +138,20 @@ function parse(xml: string) {
   const root = roots[0]!;
   const nodes = elements.filter(element => element.tag === "widget");
   const seen = new Set<string>();
-  const direct = new Set(root.children);
   const absolute = root.attrs.class === "QWidget" && !root.children.some(c => c.tag === "layout");
+  // Absolute containers we can edit into: the form and group boxes without a layout.
+  // Nearest enclosing widget (also through <layout><item>), so every widget has an owner.
+  const up = new Map<Element, Element>();
+  for (const element of elements) for (const child of element.children) up.set(child, element);
+  const owner = new Map<Element, Element>();
+  for (const node of nodes) {
+    let at = up.get(node);
+    while (at && at.tag !== "widget") at = up.get(at);
+    if (at) owner.set(node, at);
+  }
+  const direct = (node: Element) => up.get(node) === owner.get(node);
+  const container = (node: Element | undefined): boolean => !node ? false : node === root ? absolute
+    : node.attrs.class === "QGroupBox" && !node.children.some(c => c.tag === "layout") && direct(node) && container(owner.get(node));
   const widgets = nodes.map((node): Widget => {
     const { name, class: className } = node.attrs;
     if (!name || !className) throw Error("Missing widget name or class");
@@ -172,7 +188,8 @@ function parse(xml: string) {
     }
     const widget: Widget = {
       name, className,
-      editable: absolute && direct.has(node) && !!defaults,
+      editable: node !== root && !!defaults && direct(node) && container(owner.get(node)),
+      parent: node === root || owner.get(node) === root ? "" : owner.get(node)?.attrs.name ?? "",
       x: number("x", 0), y: number("y", 0),
       width: number("width", defaults?.width ?? 640), height: number("height", defaults?.height ?? 480),
       text: property(node, textKey(className))?.children.find(c => c.tag === "string")?.text ?? "",
@@ -204,7 +221,41 @@ function property(node: Element, key: string) {
 }
 
 function textKey(className: string) {
-  return className === "QTextEdit" ? "plainText" : "text";
+  return className === "QTextEdit" ? "plainText" : className === "QGroupBox" ? "title" : "text";
+}
+
+function containerNode(parsed: ReturnType<typeof parse>, parent: string) {
+  if (!parent) {
+    if (!parsed.absolute) unsafe("Unsupported container or layout");
+    return parsed.root;
+  }
+  const index = parsed.widgets.findIndex(w => w.name === parent);
+  const node = parsed.nodes[index];
+  if (!node || node.attrs.class !== "QGroupBox" || !parsed.widgets[index].editable ||
+      node.children.some(c => c.tag === "layout")) unsafe("Unsupported container " + parent);
+  return node;
+}
+
+function appendChild(xml: string, target: Element, text: string): Edit {
+  if (target.end === target.openEnd) return insert(xml, target, text);
+  const at = target.children.find(c => c.tag === "zorder")?.start ?? target.closeStart;
+  return { from: at, to: at, text };
+}
+
+/** Move a control into another group box or onto the form, at new relative coordinates. */
+export function moveWidget(xml: string, name: string, parent: string, x: number, y: number): string {
+  const parsed = parse(xml);
+  const index = parsed.widgets.findIndex(w => w.name === name);
+  const node = parsed.nodes[index];
+  if (!node || !parsed.widgets[index].editable) unsafe("Unknown, nested or layout-managed widget " + name);
+  if (parsed.widgets[index].parent === parent) return updateWidget(xml, name, { x, y });
+  const target = containerNode(parsed, parent);
+  if (target.start >= node.start && target.end <= node.end) throw Error("Cannot move a group box into itself");
+  // References by z-order or buddies would point into the wrong parent.
+  checkReferences(parsed.elements, name);
+  const moved = render(xml, [{ from: node.start, to: node.end, text: "" },
+    appendChild(xml, target, xml.slice(node.start, node.end) + "\n")]);
+  return updateWidget(moved, name, { x, y });
 }
 
 export function parseUi(xml: string): Widget[] {
@@ -326,8 +377,9 @@ export function updateWindow(xml: string, patch: Partial<WindowProperties>): str
 }
 
 export function addWidget(xml: string, widget: Widget): string {
-  const { root, widgets, absolute } = parse(xml);
-  if (!absolute) unsafe("Unsupported container or layout");
+  const parsed = parse(xml);
+  const { widgets } = parsed;
+  const target = containerNode(parsed, widget.parent ?? "");
   const metadata = registry[widget.className];
   if (!metadata || typeof widget.className !== "string") unsafe("Unsupported widget");
   validateName(widget.name, widgets);
@@ -341,9 +393,7 @@ export function addWidget(xml: string, widget: Widget): string {
       Object.assign(fields, { [key]: value });
   }
   const tag = '<widget class="' + widget.className + '" name="' + widget.name + '"></widget>\n';
-  const position = root.children.find(c => c.tag === "zorder")?.start ?? root.closeStart;
-  const edit = root.end === root.openEnd ? insert(xml, root, tag) : { from: position, to: position, text: tag };
-  return updateWidget(render(xml, [edit]), widget.name, fields);
+  return updateWidget(render(xml, [appendChild(xml, target, tag)]), widget.name, fields);
 }
 
 export function updateWidget(xml: string, name: string, patch: Partial<Widget>): string {
@@ -458,8 +508,11 @@ export function deleteWidget(xml: string, name: string): string {
   const { widgets, nodes, elements } = parse(xml);
   const index = widgets.findIndex(w => w.name === name);
   const node = nodes[index];
-  if (!node || !widgets[index]?.editable || node.children.some(c => !["property", "item", "row", "column"].includes(c.tag)))
+  // A group box goes with its contents, if every one of them is a simple control.
+  const inside = nodes.filter(n => n.start >= node?.start && n.end <= node?.end);
+  if (!node || inside.some(n => !widgets[nodes.indexOf(n)]?.editable ||
+      n.children.some(c => !["property", "item", "row", "column", "widget"].includes(c.tag))))
     unsafe("Only simple absolute widgets may be deleted");
-  checkReferences(elements, name);
+  for (const n of inside) checkReferences(elements, n.attrs.name);
   return xml.slice(0, node.start) + xml.slice(node.end);
 }

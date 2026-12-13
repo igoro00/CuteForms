@@ -98,6 +98,16 @@ try{
    await mouse.move(x,y);await mouse.down();await mouse.move(x+260,y+95,{steps:10});await mouse.up();
    await delay(200);
    await page.keyboard.press("Delete");
+ }else if(process.argv[2]==="groupIn"){
+   for(const [tool,x,y] of [["QGroupBox",20,340],["QLabel",60,390]]){
+     await mouse.move(...await point("[data-tool="+tool+"]"));await mouse.down();
+     await mouse.move(...await point("#canvas",x,y),{steps:16});await mouse.up();
+     await delay(400);
+   }
+ }else if(process.argv[2]==="groupOut"){
+   const [x,y]=await point("[data-widget=label2]");
+   const [tx,ty]=await point("#canvas",300,200);
+   await mouse.move(x,y);await mouse.down();await mouse.move(tx,ty,{steps:12});await mouse.up();
  }else if(process.argv[2]==="renameLabel"){
    await mouse.click(...await point("[data-widget=label1]"));
    await mouse.click(...await point("[name=name]"));

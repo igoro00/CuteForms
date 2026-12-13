@@ -7,7 +7,7 @@ import {
   disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
   type BindingIssue, type CodeIssue,
 } from "../core/index.ts";
-import { addWidget, deleteWidget, newWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
+import { addWidget, deleteWidget, moveWidget, newWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
 
 const { window, workspace, commands, Uri } = vscode;
 type Document = vscode.TextDocument;
@@ -288,7 +288,11 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
           if (typeof m.className !== "string" || !meta) throw Error("Unsupported control");
           const pos = patch({x:m.x,y:m.y});
           selection = freshName(m.className, reservedNames(widgets));
-          next = addWidget(xml,newWidget(m.className,selection!,pos.x!,pos.y!));
+          next = addWidget(xml,{...newWidget(m.className,selection!,pos.x!,pos.y!),parent:String(m.parent ?? "")});
+        } else if (m.action === "move") {
+          if (!widget?.editable) throw Error("Select an editable widget first.");
+          const pos = patch({x:m.x,y:m.y});
+          next = moveWidget(xml,widget.name,String(m.parent ?? ""),pos.x!,pos.y!);
         } else if (m.action === "batch") {
           if (!Array.isArray(m.changes) || m.changes.length > 1000) throw Error("Invalid update");
           next = xml;
@@ -313,7 +317,9 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
             const name = freshName(source.className, reserved);
             reserved.add(name);
             const fields = registry[source.className].properties.map(k=>[k,(source as Record<string,unknown>)[k]]);
-            const copy = {...newWidget(source.className,name,0,0),
+            // Keep the group box if this form has it (duplicate, paste into the same form).
+            const parent = widgets.some(w=>w.name===source.parent && w.className==="QGroupBox" && w.editable) ? source.parent : "";
+            const copy = {...newWidget(source.className,name,0,0), parent,
               ...patch(Object.fromEntries(fields.filter(([,v])=>v !== undefined))),
               ...patch({x:source.x+offset,y:source.y+offset,width:source.width,height:source.height})};
             next = addWidget(next,copy);

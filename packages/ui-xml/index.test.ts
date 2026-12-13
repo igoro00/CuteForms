@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { addWidget, deleteWidget, newWidget, parseUi, registry, updateWidget, updateWindow } from "./index.ts";
+import { addWidget, deleteWidget, moveWidget, newWidget, parseUi, registry, updateWidget, updateWindow } from "./index.ts";
 
 const xml = '<ui version="4.0"><widget class="QWidget" name="Main"/></ui>';
 
@@ -78,4 +78,28 @@ test("dangerous declarations and malformed XML are rejected", () => {
   expect(() => parseUi('<!DOCTYPE ui [<!ENTITY x SYSTEM "file:///etc/passwd">]>' + xml)).toThrow();
   expect(() => parseUi(xml.slice(1))).toThrow();
   expect(() => parseUi(xml.replace("/>", '><widget class="QLabel" name="Main"/></widget>'))).toThrow(/Duplicate/);
+});
+
+test("group boxes hold controls with relative coordinates; moving preserves the control's XML", () => {
+  let text = addWidget(xml, newWidget("QGroupBox", "box", 10, 20));
+  text = addWidget(text, { ...newWidget("QPushButton", "inner", 5, 25), parent: "box", text: "<OK>" });
+  expect(parseUi(text).find(w => w.name === "inner")).toMatchObject({ parent: "box", x: 5, y: 25, editable: true });
+  expect(parseUi(text).find(w => w.name === "box")).toMatchObject({ parent: "", text: "GroupBox" });
+  expect(text).toContain('<property name="title"><string>GroupBox</string></property>');
+  const button = /<widget class="QPushButton" name="inner">[\s\S]*?<\/widget>/.exec(text)![0];
+  // Out of the box onto the form: same element, new absolute position.
+  const out = moveWidget(text, "inner", "", 15, 45);
+  expect(parseUi(out).find(w => w.name === "inner")).toMatchObject({ parent: "", x: 15, y: 45 });
+  expect(out).toContain(button.replace("<x>5</x><y>25</y>", "<x>15</x><y>45</y>"));
+  const back = moveWidget(out, "inner", "box", 5, 25);
+  expect(parseUi(back).find(w => w.name === "inner")).toMatchObject({ parent: "box", x: 5, y: 25 });
+  expect(() => moveWidget(back, "box", "box", 0, 0)).toThrow();
+  expect(() => moveWidget(back, "inner", "missing", 0, 0)).toThrow(/container/);
+  // Nested boxes are fine; a group inside a layout is preserved but not editable.
+  const nested = addWidget(back, { ...newWidget("QGroupBox", "sub", 0, 0), parent: "box" });
+  expect(() => moveWidget(nested, "box", "sub", 0, 0)).toThrow(/itself/);
+  expect(parseUi(nested).map(w => w.name)).toEqual(["Main", "box", "inner", "sub"]);
+  expect(parseUi(deleteWidget(nested, "box")).map(w => w.name)).toEqual(["Main"]);
+  const laidOut = xml.replace("/>", '><widget class="QGroupBox" name="g"><layout class="QVBoxLayout" name="l"/></widget></widget>');
+  expect(() => addWidget(laidOut, { ...newWidget("QLabel", "x", 0, 0), parent: "g" })).toThrow(/container/);
 });

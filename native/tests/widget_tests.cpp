@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QPushButton>
+#include <QGroupBox>
 #include <QTableWidget>
 #include <QTest>
 
@@ -117,6 +118,11 @@ private slots:
         QCOMPARE(read("rows", "items"), QJsonValue(QJsonArray{"Pierwszy", "Drugi"}));
         QCOMPARE(read("rows", "currentRow"), QJsonValue(1));
         QCOMPARE(read("grid", "columns"), QJsonValue(QJsonArray{"Imię", "Wiek"}));
+        QCOMPARE(read("box", "text"), QJsonValue("Opcje"));
+        QCOMPARE(read("inside", "text"), QJsonValue("W środku"));
+        QVERIFY(write("box", "text", "Ustawienia").isNull());
+        QCOMPARE(form.window()->findChild<QGroupBox *>("box")->title(), "Ustawienia");
+        QCOMPARE(form.window()->findChild<QWidget *>("inside")->parentWidget()->objectName(), "box");
         QCOMPARE(read("grid", "rows"), QJsonValue(QJsonArray{QJsonArray{"Ala", ""}, QJsonArray{"", "7"}}));
         QVERIFY(events.isEmpty());
 
@@ -174,7 +180,13 @@ private slots:
         child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});
         QVERIFY(child.waitForFinished(5000));
         QCOMPARE(child.exitCode(), 0);
-        QCOMPARE(QJsonDocument::fromJson(child.readAll()).object()["widgets"].toArray().size(), 5);
+        const auto rendered = QJsonDocument::fromJson(child.readAll()).object()["widgets"].toArray();
+        QCOMPARE(rendered.size(), 7);
+        bool nested = false;
+        for (auto w : rendered)
+            if (w.toObject()["name"] == "inside")
+                nested = w.toObject()["parent"] == "box" && w.toObject()["x"].toInt() == 188;
+        QVERIFY(nested);
     }
 
     void windowConstraints() {
