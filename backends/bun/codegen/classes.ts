@@ -67,7 +67,9 @@ export function formClass(source: ts.SourceFile) {
 export type FormClass = NonNullable<ReturnType<typeof formClass>>;
 
 export function defaultHandler(widget: string, signal: string) {
-  return widget + "_" + (signal.startsWith("clicked") ? "Click" : signal.startsWith("toggled") ? "Toggled" : "TextChanged");
+  // WinForms-style suffix: clicked -> Click, otherwise the capitalized signal name.
+  const name = signal.split("(")[0];
+  return widget + "_" + (name === "clicked" ? "Click" : name[0].toUpperCase() + name.slice(1));
 }
 
 export function methodName(project: Project, widget: string, signal: string) {

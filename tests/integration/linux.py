@@ -27,6 +27,12 @@ CALLBACK = '''
   await Bun.sleep(100);
   await this.btnRun.setText(title);
   await Bun.write(dir + "/result", await this.btnRun.getText());
+  await this.pick.setItems(["A", title]);
+  await this.pick.setCurrentIndex(1);
+  await this.count.setValue(42);
+  await this.progress.setValue(await this.count.getValue());
+  await Bun.write(dir + "/choices", JSON.stringify([await this.pick.getItems(),
+    await this.pick.getCurrentIndex(), await this.progress.getValue()]));
   await Bun.write(dir + "/pid", String(process.pid));
 '''
 # Lifecycle: load before show, and veto the first user close.
@@ -34,6 +40,9 @@ MEMBERS = '''
   private closeAttempts = 0;
   override async onLoad() {
     await Bun.write(process.env.QTF_PROBE! + "/loaded", "1");
+  }
+  override async count_ValueChanged(value: number) {
+    await Bun.write(process.env.QTF_PROBE! + "/count", String(value));
   }
   override async onClosing() {
     if (this.closeAttempts++) return true;
@@ -120,6 +129,11 @@ def exercise(command, cwd, probe, xy, local=False):
             assert pid.exists(), "Bun callback did not finish"
             assert (probe / "result").read_text() == title
             assert (probe / "loaded").exists()
+            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42]
+            deadline = time.monotonic() + 5
+            while not (probe / "count").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert (probe / "count").read_text() == "42", "valueChanged(int) not dispatched"
             backend = Path("/proc", pid.read_text())
             assert backend.exists()
             close_window(window)
@@ -142,6 +156,15 @@ def exercise(command, cwd, probe, xy, local=False):
 def run(root, local):
     project = root / "Smoke"
     cli(root, "init", "Smoke", "--lang", "bun")
+    # Controls beyond the starter button, placed away from it.
+    ui = project / "forms/Main.ui"
+    form = ET.parse(ui)
+    for i, (cls, name) in enumerate([("QComboBox", "pick"), ("QSpinBox", "count"), ("QProgressBar", "progress")]):
+        w = ET.SubElement(form.find("widget"), "widget", {"class": cls, "name": name})
+        rect = ET.SubElement(ET.SubElement(w, "property", {"name": "geometry"}), "rect")
+        for k, v in zip("x y width height".split(), [20, 200 + 40 * i, 160, 32]):
+            ET.SubElement(rect, k).text = str(v)
+    form.write(ui, encoding="utf-8")
     location = cli(project, "handler", "ensure", "Main", "btnRun", "clicked")
     assert location["created"]
     path = Path(location["file"])

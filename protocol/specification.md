@@ -6,7 +6,7 @@ Backend stdout and stdin carry JSON-RPC 2.0 objects, LF-delimited UTF-8 (1 MiB m
 Backend sends requests in order, waiting for each startup response:
 1. initialize {"version":1} -> {"version":1,"capabilities":["widgets","dialogs","messageBox"]}. Ignore unknown capabilities.
 2. form.open {"formId":"main-1"} -> null (registry already ready)
-3. widget.get or widget.set {"formId":"main-1","widget":"btnRun","property":"text"} with additional "value" for set -> current value for get, null for set. enabled, visible bool on all five, checked bool on QCheckBox, text string on all (plain text for QTextEdit).
+3. widget.get or widget.set {"formId":"main-1","widget":"btnRun","property":"text"} with additional "value" for set -> current value for get, null for set. enabled, visible bool on all controls; checked bool on QCheckBox; text string on QPushButton, QLineEdit, QTextEdit (plain text), QLabel and QCheckBox; minimum, maximum, value integers on QSpinBox and QProgressBar (Qt clamps value into the range); currentIndex integer (-1 for none) and items array of strings on QComboBox. Setting items replaces all entries. A non-integer number, a non-string item or an unsupported property for that class is invalid (-32602).
 4. dialog.openFile {"title":"..."} -> string path or null, dialog.message {"title":"...","text":"..."} -> null.
 5. form.close {"formId":"main-1"} or app.quit {} -> null then EOF. User window close also closes input. Child exits on EOF, host enforces finite termination grace.
 
@@ -39,7 +39,7 @@ Example successful response:
 {"jsonrpc":"2.0","id":42,"result":null}
 ```
 
-Signals: QPushButton clicked(bool), QLineEdit textChanged(QString), QTextEdit textChanged(), QCheckBox toggled(bool), QLabel none. JSON positional args are boolean or string as indicated. No enums, geometry or other complex values.
+Signals: QPushButton clicked(bool), QLineEdit textChanged(QString), QTextEdit textChanged(), QCheckBox toggled(bool), QComboBox currentIndexChanged(int), QSpinBox valueChanged(int), QLabel and QProgressBar none. JSON positional args are boolean, string or integer as indicated. Signals also fire for changes made through widget.set. No enums, geometry or other complex values.
 
 ## Peer implementation notes
 

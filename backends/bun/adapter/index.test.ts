@@ -190,6 +190,25 @@ test("class forms: override stubs, typed decorators, conflicts and this-referenc
   expect(read("src/generated/registry.ts")).toContain('handlers["start_Click"]');
 });
 
+test("combo box, spin box and progress bar get typed members and handlers", () => {
+  const { root, read, write } = fixture();
+  write("Main.ui", read("Main.ui").replace("</widget></ui>", `<widget name="pick" class="QComboBox"/>
+    <widget name="count" class="QSpinBox"/><widget name="progress" class="QProgressBar"/></widget></ui>`));
+  write("src/Main.ts", mainSource);
+  ensureHandler(root, "pick");
+  ensureHandler(root, "count");
+  expect(() => ensureHandler(root, "progress")).toThrow(/signal/);
+  const source = read("src/Main.ts");
+  expect(source).toContain("override async pick_CurrentIndexChanged(index: number): Promise<void> {");
+  expect(source).toContain("override async count_ValueChanged(value: number): Promise<void> {");
+  const types = read("src/generated/Main.generated.ts");
+  const line = (name: string) => types.split("\n").find(l => l.startsWith(`  ["${name}"]: control(`))!;
+  expect(line("pick")).toEndWith('"getItems" | "setItems" | "getCurrentIndex" | "setCurrentIndex">,');
+  expect(line("progress")).toEndWith('"getMinimum" | "setMinimum" | "getMaximum" | "setMaximum" | "getValue" | "setValue">,');
+  expect(types).toContain('["count"]: { valueChanged: EventMarker<[value: number]> };');
+  expect(validate(root).bindings.map(b => b.signal)).toEqual(["currentIndexChanged(int)", "valueChanged(int)"]);
+});
+
 test("broken or deleted handlers require explicit repair", () => {
   const { root, read, write } = fixture();
   ensureHandler(root, "btnRun");

@@ -30,7 +30,7 @@ export function control(widget: string) {
   function get<T>(property: string) {
     return rpc<T>("widget.get", { formId, widget, property });
   }
-  function set(property: string, value: string | boolean) {
+  function set(property: string, value: string | boolean | number | string[]) {
     return rpc<void>("widget.set", { formId, widget, property, value });
   }
   return {
@@ -42,6 +42,16 @@ export function control(widget: string) {
     setVisible: (value: boolean) => set("visible", value),
     getChecked: () => get<boolean>("checked"),
     setChecked: (value: boolean) => set("checked", value),
+    getValue: () => get<number>("value"),
+    setValue: (value: number) => set("value", value),
+    getMinimum: () => get<number>("minimum"),
+    setMinimum: (value: number) => set("minimum", value),
+    getMaximum: () => get<number>("maximum"),
+    setMaximum: (value: number) => set("maximum", value),
+    getCurrentIndex: () => get<number>("currentIndex"),
+    setCurrentIndex: (value: number) => set("currentIndex", value),
+    getItems: () => get<string[]>("items"),
+    setItems: (value: readonly string[]) => set("items", [...value]),
   };
 }
 
@@ -140,7 +150,7 @@ async function receive(routes: readonly Route[], ready: Promise<void>, form?: Fo
       const route = routes.find(r => r.handler === p?.handler &&
         r.signal === p.signal && r.widget === p.widget);
       const argType = route?.signal.endsWith("(bool)") ? "boolean"
-        : route?.signal.endsWith("(QString)") ? "string" : undefined;
+        : route?.signal.endsWith("(QString)") ? "string" : route?.signal.endsWith("(int)") ? "number" : undefined;
       if (!route || p.formId !== formId || !Array.isArray(p.args) ||
           p.args.length !== (argType ? 1 : 0) || (argType && typeof p.args[0] !== argType))
         throw Error("Invalid event or stale CuteForms registry");

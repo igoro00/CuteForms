@@ -52,6 +52,16 @@ export default class Main extends MainForm {
 
 TypeScript checks the control, the signal and the parameter types. Keep one handler per event: an override and a decorator for the same event is reported as a conflict. Unknown overrides, unknown decorated events and methods named like a control are errors. Renaming a control in the designer also updates `this.oldName`, `@events.oldName` and a default-named handler (`oldName_Click` becomes `newName_Click`, including calls to it). Decorated methods keep their own names.
 
+### More controls
+
+| Control | Members on `this.name` | Double-click event |
+|---|---|---|
+| ComboBox | `getItems()`, `setItems([...])`, `getCurrentIndex()`, `setCurrentIndex(i)` | `name_CurrentIndexChanged(index: number)` |
+| SpinBox | `getValue()`, `setValue(n)`, `getMinimum()`/`setMinimum`, `getMaximum()`/`setMaximum` | `name_ValueChanged(value: number)` |
+| ProgressBar | same value and range methods as SpinBox | none |
+
+All controls also have `getEnabled`/`setEnabled` and `getVisible`/`setVisible`. Edit combo box items in the inspector, one per line; press Ctrl+Enter or leave the field to apply. Values outside the range are clamped by Qt. Setting values from code also fires the control's event.
+
 ### Errors
 
 If a handler throws, the app shows the message in a native error dialog and keeps running. During **Run** the error also appears in VS Code's **Problems** view, linked to the line in `src/Main.ts`; the full stack is in the CuteForms terminal.

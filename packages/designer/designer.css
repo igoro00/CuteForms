@@ -37,6 +37,11 @@ footer,#issues:not(:empty) { padding:6px 12px;background:var(--vscode-editorWidg
 .QPushButton,.QLineEdit,.QTextEdit { background:white;border:1px solid #aeb6bf;padding:3px 6px;border-radius:3px }
 .QPushButton { background:linear-gradient(#fff,#e4e6ea);justify-content:center }
 .QTextEdit { align-items:flex-start }
+.QComboBox,.QSpinBox { background:white;border:1px solid #aeb6bf;padding:3px 6px;border-radius:3px;justify-content:space-between }
+.QComboBox::after { content:"▾" }
+.QSpinBox::after { content:"⇕" }
+.QProgressBar { border:1px solid #aeb6bf;border-radius:3px;justify-content:center;background:linear-gradient(90deg,#4f9be8 var(--fill),white var(--fill)) }
+textarea { font:inherit;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid transparent;width:52%;min-height:60px;resize:vertical;user-select:text }
 .selected { outline:2px solid #126fdd!important;z-index:1 }
 .selected .resize { position:absolute;bottom:-5px;right:-5px;width:11px;height:11px;background:#126fdd;border:1px solid white;cursor:nwse-resize }
 .muted span { opacity:.45 }

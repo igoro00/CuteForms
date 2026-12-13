@@ -82,6 +82,54 @@ private slots:
         QVERIFY(widgets[5].toObject()["hidden"].toBool());
     }
 
+    void choices() {
+        QList<QJsonObject> events;
+        Form form;
+        QVERIFY(form.load(QFINDTESTDATA("Choices.ui"), QFINDTESTDATA("Choices.events.json"),
+                          [&](const QJsonObject &event) { events << event; }));
+        auto read = [&](QString widget, QString key) {
+            return form.access({{"widget", widget}, {"property", key}}, false);
+        };
+        auto write = [&](QString widget, QString key, QJsonValue value) {
+            return form.access({{"widget", widget}, {"property", key}, {"value", value}}, true);
+        };
+        // Designer order: currentIndex is restored after the items, value inside the range.
+        QCOMPARE(read("pick", "items"), QJsonValue(QJsonArray{"Ąę", "B", "C"}));
+        QCOMPARE(read("pick", "currentIndex"), QJsonValue(2));
+        QCOMPARE(read("count", "value"), QJsonValue(150));
+        QCOMPARE(read("count", "maximum"), QJsonValue(500));
+        QCOMPARE(read("progress", "value"), QJsonValue(50));
+        QVERIFY(events.isEmpty());
+
+        QVERIFY(write("count", "value", 7).isNull()); // Qt clamps to minimum 10.
+        QCOMPARE(read("count", "value"), QJsonValue(10));
+        QVERIFY(write("pick", "currentIndex", 0).isNull());
+        QVERIFY(write("pick", "items", QJsonArray{"X", "Y"}).isNull());
+        QCOMPARE(read("pick", "items"), QJsonValue(QJsonArray{"X", "Y"}));
+        QVERIFY(write("progress", "value", 120).isNull());
+        QCOMPARE(read("progress", "value"), QJsonValue(120));
+        for (auto bad : {QJsonValue(1.5), QJsonValue("3"), QJsonValue(3e10)})
+            QVERIFY(write("count", "value", bad).isUndefined());
+        QVERIFY(write("pick", "items", QJsonArray{"ok", 1}).isUndefined());
+        QVERIFY(write("pick", "items", "X").isUndefined());
+        QVERIFY(read("pick", "text").isUndefined());
+        QVERIFY(read("progress", "currentIndex").isUndefined());
+
+        QCOMPARE(events.size(), 4); // value 10, index 0, cleared (-1) and repopulated (0).
+        QCOMPARE(events[0]["handler"].toString(), "Choices.count_ValueChanged");
+        QCOMPARE(events[0]["args"].toArray(), QJsonArray{10});
+        QCOMPARE(events[1]["args"].toArray(), QJsonArray{0});
+        QCOMPARE(events[2]["args"].toArray(), QJsonArray{-1});
+        QCOMPARE(events[3]["args"].toArray(), QJsonArray{0});
+
+        QProcess child;
+        child.setStandardInputFile(QFINDTESTDATA("Choices.ui"));
+        child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});
+        QVERIFY(child.waitForFinished(5000));
+        QCOMPARE(child.exitCode(), 0);
+        QCOMPARE(QJsonDocument::fromJson(child.readAll()).object()["widgets"].toArray().size(), 3);
+    }
+
     void windowConstraints() {
         QProcess child;
         child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});

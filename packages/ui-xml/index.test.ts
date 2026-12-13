@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { addWidget, deleteWidget, parseUi, registry, updateWidget, updateWindow } from "./index.ts";
+import { addWidget, deleteWidget, newWidget, parseUi, registry, updateWidget, updateWindow } from "./index.ts";
 
 const xml = '<ui version="4.0"><widget class="QWidget" name="Main"/></ui>';
 
@@ -28,23 +28,35 @@ test("toolbox widgets support typed edits and XML text", () => {
   let text = xml;
   for (const [className, metadata] of Object.entries(registry)) {
     const name = "my" + className;
-    text = addWidget(text, {
-      name, className, x: 5, y: 6, width: metadata.width, height: metadata.height,
-      text: "漢字 <☃🎈> & żółć", visible: true, checked: false, enabled: true, editable: true,
-    });
+    const label = metadata.properties.includes("text") ? "漢字 <☃🎈> & żółć" : "";
+    text = addWidget(text, { ...newWidget(className, name, 5, 6), text: label });
+    expect(parseUi(text).at(-1)).toMatchObject({ ...newWidget(className, name, 5, 6), text: label });
     text = updateWidget(text, name, { width: 61, x: 42, name: name + "2", visible: false });
     expect(parseUi(text).at(-1)).toMatchObject({
-      name: name + "2", className, width: 61, x: 42, visible: false, text: "漢字 <☃🎈> & żółć",
+      name: name + "2", className, width: 61, x: 42, visible: false, text: label,
     });
   }
-  expect(parseUi(text)).toHaveLength(6);
+  expect(parseUi(text)).toHaveLength(Object.keys(registry).length + 1);
   text = updateWidget(text, "myQCheckBox2", { checked: true, enabled: false });
-  expect(parseUi(text).at(-1)).toMatchObject({ checked: true, enabled: false });
+  expect(parseUi(text).find(w => w.name === "myQCheckBox2")).toMatchObject({ checked: true, enabled: false });
   expect(() => updateWidget(text, "myQLabel2", { checked: true })).toThrow();
   expect(() => updateWidget(text, "myQLabel2", { name: "Main" })).toThrow();
   expect(() => updateWidget(text, "myQLabel2", { name: 'foo"z' })).toThrow();
   expect(() => updateWidget(text, "myQLabel2", { y: NaN })).toThrow();
-  expect(parseUi(deleteWidget(text, "myQLabel2"))).toHaveLength(5);
+  expect(parseUi(deleteWidget(text, "myQLabel2"))).toHaveLength(Object.keys(registry).length);
+  // Combo box items round-trip as Qt <item> elements, including XML-special text.
+  text = updateWidget(text, "myQComboBox2", { items: ["Jeden", "A & <B>", ""], currentIndex: 1 });
+  expect(parseUi(text).find(w => w.name === "myQComboBox2")).toMatchObject({ items: ["Jeden", "A & <B>", ""], currentIndex: 1 });
+  text = updateWidget(text, "myQComboBox2", { items: ["Only"] });
+  expect(text.match(/<item>/g)).toHaveLength(1);
+  expect(() => updateWidget(text, "myQComboBox2", { items: [1 as unknown as string] })).toThrow(/items/);
+  expect(parseUi(deleteWidget(text, "myQComboBox2")).some(w => w.name === "myQComboBox2")).toBe(false);
+  // Numbers are integers; a range added later lands before the value so Qt does not clamp it.
+  expect(() => updateWidget(text, "myQSpinBox2", { value: 1.5 })).toThrow(/value/);
+  const designer = xml.replace("/>", `><widget class="QSpinBox" name="spin"><property name="value"><number>150</number></property></widget></widget>`);
+  const ranged = updateWidget(designer, "spin", { maximum: 500 });
+  expect(ranged.indexOf("maximum")).toBeLessThan(ranged.indexOf('"value"'));
+  expect(parseUi(ranged)[1]).toMatchObject({ value: 150, maximum: 500, minimum: 0 });
 });
 
 test("dangerous declarations and malformed XML are rejected", () => {

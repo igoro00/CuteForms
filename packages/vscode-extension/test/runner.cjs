@@ -82,6 +82,14 @@ exports.run=async function() {
   assert(await doc.save());
   assert.equal(readFileSync(ui.fsPath,"utf8"),onDisk);
   console.log("Unbound rename stayed an undoable form edit");
+  await mouse("choices");
+  const widgetXml=name=>doc.getText().match(new RegExp('<widget class="\\w+" name="'+name+'">[\\s\\S]*?</widget>'))?.[0]??"";
+  assert.match(widgetXml("comboBox1"),/<property name="currentIndex"><number>0<\/number>[\s\S]*<item><property name="text"><string>Rot<\/string><\/property><\/item>\n<item><property name="text"><string>Grün &amp; &lt;Blau&gt;<\/string>/);
+  assert.match(widgetXml("spinBox1"),/<property name="minimum"><number>0<\/number>[\s\S]*<property name="maximum"><number>99<\/number>[\s\S]*<property name="value"><number>7<\/number>/);
+  assert.match(widgetXml("progressBar1"),/<property name="maximum"><number>100<\/number>/);
+  assert.match(readFileSync(generated,"utf8"),/\["comboBox1"\].*"setItems"/);
+  assert(await doc.save());
+  console.log("Combo box items, spin box value and progress bar edited in the designer");
   await mouse("window");
   const resized=doc.getText();
   assert.match(resized,/<string>Reader &amp; Writer<\/string>/);

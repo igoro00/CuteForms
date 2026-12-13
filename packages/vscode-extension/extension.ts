@@ -7,7 +7,7 @@ import {
   disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
   type BindingIssue, type CodeIssue,
 } from "../core/index.ts";
-import { addWidget, deleteWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
+import { addWidget, deleteWidget, newWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
 
 const { window, workspace, commands, Uri } = vscode;
 type Document = vscode.TextDocument;
@@ -134,6 +134,8 @@ function patch(value:unknown):Partial<Widget> {
   for (const [k,v] of Object.entries(value)) {
     if (k === "text" && typeof v === "string" && v.length <= 65536) continue;
     if (["enabled","visible","checked"].includes(k) && typeof v === "boolean") continue;
+    if (["value","minimum","maximum","currentIndex"].includes(k) && Number.isInteger(v)) continue;
+    if (k === "items" && Array.isArray(v) && v.every(i => typeof i === "string")) continue;
     if (["x","y","width","height"].includes(k) && Number.isSafeInteger(v) && Math.abs(v)<=32767) continue;
     throw Error("Unsupported widget property " + k);
   }
@@ -279,8 +281,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
           let index = 1;
           while (reserved.has(stem+index)) ++index;
           selection = stem+index;
-          next = addWidget(xml,{className:m.className,name:selection!,editable:true,
-            width:meta.width,height:meta.height,text:meta.text,enabled:true,visible:true,checked:false,x:pos.x!,y:pos.y!});
+          next = addWidget(xml,newWidget(m.className,selection!,pos.x!,pos.y!));
         } else {
           if (!widget?.editable) throw Error("Select an editable widget first.");
           if (m.action === "handler" || m.action === "rename" && root && typeof m.value === "string" &&

@@ -21,6 +21,11 @@ export type Widget = {
   enabled: boolean;
   visible: boolean;
   checked: boolean;
+  value: number;
+  minimum: number;
+  maximum: number;
+  currentIndex: number;
+  items: string[];
   editable: boolean;
   window?: WindowProperties;
 };
@@ -32,16 +37,39 @@ type Metadata = {
   signal: string | null;
   params: string[];
   properties: string[];
+  defaults?: Partial<Widget>;
+};
+
+// How each supported property is stored in Qt Designer XML.
+export const propertyTypes: Record<string, "string" | "bool" | "number" | "items"> = {
+  text: "string", enabled: "bool", visible: "bool", checked: "bool",
+  minimum: "number", maximum: "number", value: "number", currentIndex: "number", items: "items",
 };
 
 const common = ["enabled", "visible", "text"];
+// Minimum and maximum precede value: Qt applies properties in document order.
+const range = ["enabled", "visible", "minimum", "maximum", "value"];
 export const registry: Record<string, Metadata> = Object.assign(Object.create(null), {
   QPushButton: { width: 120, height: 32, text: "Button", signal: "clicked(bool)", params: ["checked: boolean"], properties: common },
   QLineEdit: { width: 180, height: 32, text: "", signal: "textChanged(QString)", params: ["text: string"], properties: common },
   QTextEdit: { width: 220, height: 100, text: "", signal: "textChanged()", params: [], properties: common },
   QLabel: { width: 120, height: 24, text: "Label", signal: null, params: [], properties: common },
   QCheckBox: { width: 140, height: 32, text: "Check box", signal: "toggled(bool)", params: ["checked: boolean"], properties: [...common, "checked"] },
+  QComboBox: { width: 160, height: 32, text: "", signal: "currentIndexChanged(int)", params: ["index: number"],
+    properties: ["enabled", "visible", "items", "currentIndex"], defaults: { items: ["Item 1", "Item 2"], currentIndex: 0 } },
+  QSpinBox: { width: 100, height: 32, text: "", signal: "valueChanged(int)", params: ["value: number"],
+    properties: range, defaults: { minimum: 0, maximum: 99, value: 0 } },
+  QProgressBar: { width: 200, height: 24, text: "", signal: null, params: [], properties: range,
+    defaults: { minimum: 0, maximum: 100, value: 0 } },
 });
+
+export function newWidget(className: string, name: string, x: number, y: number): Widget {
+  const meta = registry[className];
+  if (!meta) throw Error("Unsupported control");
+  return { name, className, x, y, width: meta.width, height: meta.height, text: meta.text, editable: true,
+    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, items: [],
+    ...meta.defaults };
+}
 
 // Retain the source for exact preservation of comments, whitespace, extension
 // elements and property metadata. Offsets and JS slices both use UTF-16.
@@ -114,6 +142,12 @@ function parse(xml: string) {
       if (!["true", "false"].includes(field.text.trim())) throw Error("Invalid " + key + " of " + name);
       return field.text.trim() === "true";
     };
+    const int = (key: string, fallback: number) => {
+      const field = property(node, key)?.children.find(c => c.tag === "number");
+      return field ? number("number", fallback, property(node, key)) : fallback;
+    };
+    const items = node.children.filter(c => c.tag === "item")
+      .map(item => property(item, "text")?.children.find(c => c.tag === "string")?.text ?? "");
     const widget: Widget = {
       name, className,
       editable: absolute && direct.has(node) && !!defaults,
@@ -121,6 +155,8 @@ function parse(xml: string) {
       width: number("width", defaults?.width ?? 640), height: number("height", defaults?.height ?? 480),
       text: property(node, textKey(className))?.children.find(c => c.tag === "string")?.text ?? "",
       enabled: flag("enabled", true), visible: flag("visible", true), checked: flag("checked", false),
+      minimum: int("minimum", 0), maximum: int("maximum", className === "QProgressBar" ? 100 : 99),
+      value: int("value", 0), currentIndex: int("currentIndex", items.length ? 0 : -1), items,
     };
     if (node === root && absolute) {
       const size = (propertyName: string, key: string, fallback: number) => {
@@ -274,7 +310,9 @@ export function addWidget(xml: string, widget: Widget): string {
   const fields: Partial<Widget> = { x: widget.x, y: widget.y, width: widget.width, height: widget.height };
   for (const key of metadata.properties) {
     const value = widget[key as keyof Widget];
-    if (key === "text" || value !== (key !== "checked")) Object.assign(fields, { [key]: value });
+    // Write only non-default flags and empty lists; always write text and numbers.
+    if (propertyTypes[key] === "bool" ? value !== (key !== "checked") : !(Array.isArray(value) && !value.length))
+      Object.assign(fields, { [key]: value });
   }
   const tag = '<widget class="' + widget.className + '" name="' + widget.name + '"></widget>\n';
   const position = root.children.find(c => c.tag === "zorder")?.start ?? root.closeStart;
@@ -291,6 +329,7 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
   const metadata = registry[current.className]!;
   const edits: Edit[] = [];
   let additions = "";
+  let items: string[] | undefined;
 
   const next = { ...current, ...patch };
   const changed = geometry.filter(key => Object.hasOwn(patch, key));
@@ -327,19 +366,43 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
       continue;
     }
     if (!metadata.properties.includes(key)) unsafe("Unsupported property " + key);
-    if (typeof value !== (key === "text" ? "string" : "boolean")) throw Error("Invalid " + key);
+    const kind = propertyTypes[key];
+    if (kind === "items") {
+      if (!Array.isArray(value) || value.length > 10000 || value.some(v => typeof v !== "string" || v.length > 4096))
+        throw Error("Invalid items");
+      items = value;
+      continue;
+    }
+    if (kind === "number" ? !Number.isInteger(value) || Math.abs(value as number) > 2147483647
+        : typeof value !== (kind === "string" ? "string" : "boolean")) throw Error("Invalid " + key);
     if (key === "text" && property(node, "html")) unsafe("Rich text");
     const propName = key === "text" ? textKey(current.className) : key;
     const existing = property(node, propName);
-    const type = key === "text" ? "string" : "bool";
+    const type = kind === "bool" ? "bool" : kind;
     const text = escape(String(value));
+    const element = '<property name="' + propName + '"><' + type + ">" + text + "</" + type + "></property>\n";
+    const valueProperty = property(node, "value");
     if (existing) {
       const field = existing.children.find(c => c.tag === type);
       if (!field) unsafe("Unsupported " + propName);
       edits.push(scalar(xml, field, text));
+    } else if ((key === "minimum" || key === "maximum") && valueProperty) {
+      // A range must be known before Qt applies the value, or the value is clamped.
+      edits.push({ from: valueProperty.start, to: valueProperty.start, text: element });
     } else {
-      additions += '<property name="' + propName + '"><' + type + ">" + text + "</" + type + "></property>\n";
+      additions += element;
     }
+  }
+  if (items) {
+    const list = items.map(i => "<item><property name=\"text\"><string>" + escape(i) + "</string></property></item>\n").join("");
+    const old = node.children.filter(c => c.tag === "item");
+    if (old.some(i => i.children.length !== 1 || i.children[0].attrs.name !== "text")) unsafe("Items with icons or data");
+    if (old.length) {
+      const from = old[0].start, to = old.at(-1)!.end;
+      if (node.children.some(c => c.tag !== "item" && c.start > from && c.start < to)) unsafe("Interleaved items");
+      edits.push({ from, to, text: additions + list.trimEnd() });
+      additions = "";
+    } else additions += list;
   }
   if (additions) edits.push(insert(xml, node, additions));
   return render(xml, edits);
@@ -349,7 +412,7 @@ export function deleteWidget(xml: string, name: string): string {
   const { widgets, nodes, elements } = parse(xml);
   const index = widgets.findIndex(w => w.name === name);
   const node = nodes[index];
-  if (!node || !widgets[index]?.editable || node.children.some(c => c.tag !== "property"))
+  if (!node || !widgets[index]?.editable || node.children.some(c => c.tag !== "property" && c.tag !== "item"))
     unsafe("Only simple absolute widgets may be deleted");
   checkReferences(elements, name);
   return xml.slice(0, node.start) + xml.slice(node.end);

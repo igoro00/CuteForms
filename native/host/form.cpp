@@ -1,5 +1,9 @@
 #include "form.h"
+#include <cmath>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QProgressBar>
+#include <QSpinBox>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -25,7 +29,8 @@ public:
         assigned.insert(name);
         // Only .ui declarations are addressable, never Qt's internal children.
         if (type == "QPushButton" || type == "QCheckBox" || type == "QTextEdit" ||
-            type == "QLabel" || type == "QLineEdit")
+            type == "QLabel" || type == "QLineEdit" || type == "QComboBox" ||
+            type == "QSpinBox" || type == "QProgressBar")
             controls.insert(name, w);
         return w;
     }
@@ -45,6 +50,10 @@ bool bindSignal(QWidget *widget, const QJsonObject &binding, const Form::Dispatc
         QObject::connect(edit, &QLineEdit::textChanged, edit, [notify](const QString &s) { notify({s}); });
     else if (auto area = qobject_cast<QTextEdit *>(widget); area && signal == "textChanged()")
         QObject::connect(area, &QTextEdit::textChanged, area, [notify] { notify({}); });
+    else if (auto combo = qobject_cast<QComboBox *>(widget); combo && signal == "currentIndexChanged(int)")
+        QObject::connect(combo, &QComboBox::currentIndexChanged, combo, [notify](int i) { notify({i}); });
+    else if (auto spin = qobject_cast<QSpinBox *>(widget); spin && signal == "valueChanged(int)")
+        QObject::connect(spin, &QSpinBox::valueChanged, spin, [notify](int v) { notify({v}); });
     else return false;
     return true;
 }
@@ -82,7 +91,32 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
     auto key = p["property"].toString();
     auto value = p["value"];
     if (!widget) return QJsonValue::Undefined;
-    if (key == "text") {
+    const auto combo = qobject_cast<QComboBox *>(widget);
+    const bool ranged = qobject_cast<QSpinBox *>(widget) || qobject_cast<QProgressBar *>(widget);
+    if ((ranged && (key == "value" || key == "minimum" || key == "maximum")) || (combo && key == "currentIndex")) {
+        // Integers only: reject fractions and values outside int.
+        const double n = value.toDouble();
+        if (write && (!value.isDouble() || n != std::trunc(n) || std::abs(n) > 2147483647))
+            return QJsonValue::Undefined;
+        if (!write) return widget->property(key.toLatin1()).toInt();
+        widget->setProperty(key.toLatin1(), int(n));
+    } else if (combo && key == "items") {
+        if (!write) {
+            QJsonArray items;
+            for (int i = 0; i < combo->count(); ++i) items.append(combo->itemText(i));
+            return items;
+        }
+        QStringList items;
+        for (auto item : value.toArray()) {
+            if (!item.isString()) return QJsonValue::Undefined;
+            items << item.toString();
+        }
+        if (!value.isArray()) return QJsonValue::Undefined;
+        combo->clear();
+        combo->addItems(items);
+    } else if (key == "text" && (combo || ranged)) {
+        return QJsonValue::Undefined;
+    } else if (key == "text") {
         if (write && !value.isString()) return QJsonValue::Undefined;
         if (auto area = qobject_cast<QTextEdit *>(widget)) {
             if (!write) return area->toPlainText();

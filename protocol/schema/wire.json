@@ -163,12 +163,7 @@
               "pattern": "^[a-zA-Z_]\\w*$"
             },
             "property": {
-              "enum": [
-                "enabled",
-                "visible",
-                "text",
-                "checked"
-              ]
+              "enum": ["enabled", "visible", "text", "checked", "value", "minimum", "maximum", "currentIndex", "items"]
             }
           },
           "required": [
@@ -212,19 +207,9 @@
               "pattern": "^[a-zA-Z_]\\w*$"
             },
             "property": {
-              "enum": [
-                "enabled",
-                "visible",
-                "text",
-                "checked"
-              ]
+              "enum": ["enabled", "visible", "text", "checked", "value", "minimum", "maximum", "currentIndex", "items"]
             },
-            "value": {
-              "type": [
-                "boolean",
-                "string"
-              ]
-            }
+            "value": {"anyOf": [{"type": ["boolean", "string", "integer"]}, {"type": "array", "items": {"type": "string"}}]}
           },
           "required": [
             "formId",
@@ -363,12 +348,8 @@
         },
         "result": {
           "anyOf": [
-            {
-              "type": [
-                "boolean",
-                "string"
-              ]
-            },
+            {"type": ["boolean", "string", "integer"]},
+            {"type": "array", "items": {"type": "string"}},
             {
               "type": "null"
             },
@@ -456,12 +437,7 @@
               "pattern": "^[a-zA-Z_]\\w*$"
             },
             "signal": {
-              "enum": [
-                "clicked(bool)",
-                "textChanged(QString)",
-                "textChanged()",
-                "toggled(bool)"
-              ]
+              "enum": ["clicked(bool)", "textChanged(QString)", "textChanged()", "toggled(bool)", "currentIndexChanged(int)", "valueChanged(int)"]
             },
             "handler": {
               "type": "string",
@@ -471,10 +447,7 @@
               "type": "array",
               "maxItems": 1,
               "items": {
-                "type": [
-                  "boolean",
-                  "string"
-                ]
+                "type": ["boolean", "string", "integer"]
               }
             }
           },

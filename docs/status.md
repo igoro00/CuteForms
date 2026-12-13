@@ -2,6 +2,13 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## ComboBox, SpinBox and ProgressBar (2026-12-13)
+
+Three new toolbox controls across the whole stack: registry, Designer XML (`<number>` properties, `<item>` entries; a range added later is inserted before `value` so Qt does not clamp it), designer canvas and inspector (multi-line items), typed SDK members, `currentIndexChanged(int)` and `valueChanged(int)` handlers and decorators, native host bridges and property access, safe preview renderer, wire v1 schema (integer and string-array values) and spec.
+
+- PASS: `bun run test` (32 tests: XML round trip incl. escaping, item replacement, range ordering, integer validation; generated members, override signatures and decorator types), CTest 2/2 (new `choices` test: Designer property order restored by QUiLoader, clamping, invalid values rejected, integer signal arguments, preview render), `tests/protocol/test_host.py` 7/7, official Designer round trip.
+- PASS: `tests/integration/linux.py` sets combo items and index, spin and progress values through the real host, receives `valueChanged(int)` in an override, in source, degraded and isolated published runs. Installed VSIX on VS Code 1.100.3 and 1.150.0 dragged all three tools, edited items (with `&`, `<`, non-ASCII) and a spin value, then rendered them in native Preview. Reader E2E (8.943 s) and the Wayland test.
+
 ## Located warnings instead of blocked runs (2026-12-13)
 
 A typo in an override name (`btnRun_Clik`) or a decorator for an unknown control used to stop `qtf run` and the designer entirely. Now they are warnings with a source position: Run continues (the method is simply never called), the designer lists them, and `validate`, `generate` and `publish` still reject them. Every binding problem also carries a position (the handler, or the form class if the handler is gone). The designer marks these in `src/Main.ts`, and `qtf run` prints `file:line:col: warning: ...`, which the `$cuteforms` problem matcher turns into Problems entries. A control named like a class member remains a hard error, since it would break `this.<control>`.

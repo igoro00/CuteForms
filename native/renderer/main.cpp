@@ -1,6 +1,9 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QProgressBar>
+#include <QSpinBox>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
@@ -23,6 +26,7 @@ class Preview {
     QXmlStreamReader xml;
     QList<QWidget *> widgets;
     std::unique_ptr<QWidget> root;
+    int pendingIndex = -2;
 
     void property(QWidget *widget) {
         const auto key = xml.attributes().value("name").toString();
@@ -62,6 +66,17 @@ class Preview {
                 if (!size.isValid()) xml.raiseError("Incomplete window size constraint");
                 else if (minimum) widget->setMinimumSize(size);
                 else widget->setMaximumSize(size);
+            } else if (type == u"number" && (key == "value" || key == "minimum" || key == "maximum" || key == "currentIndex")) {
+                bool ok;
+                const int n = xml.readElementText().toInt(&ok);
+                if (!ok) {
+                    xml.raiseError("Invalid number");
+                    return;
+                }
+                if (key == "currentIndex" && qobject_cast<QComboBox *>(widget))
+                    pendingIndex = n; // Items follow the properties; select afterwards.
+                else if (qobject_cast<QSpinBox *>(widget) || qobject_cast<QProgressBar *>(widget))
+                    widget->setProperty(key.toLatin1(), n);
             } else if (type == u"bool" && (key == "enabled" || key == "checked" || key == "visible")) {
                 bool on = xml.readElementText() == "true";
                 if (key == "enabled") widget->setEnabled(on);
@@ -77,6 +92,19 @@ class Preview {
         }
     }
 
+    // <item><property name="text"><string>..</string></property></item>
+    void item(QComboBox *combo) {
+        QString text;
+        while (xml.readNextStartElement()) {
+            if (xml.name() == u"property" && xml.attributes().value("name") == u"text")
+                while (xml.readNextStartElement())
+                    if (xml.name() == u"string") text = xml.readElementText().left(4096);
+                    else xml.skipCurrentElement();
+            else xml.skipCurrentElement();
+        }
+        if (combo->count() < 10000) combo->addItem(text);
+    }
+
     void add(QWidget *parent, int depth) {
         if (depth > 32 || widgets.size() >= 512) {
             xml.raiseError("Too many widgets for preview");
@@ -89,6 +117,9 @@ class Preview {
         else if (parent && type == u"QLineEdit") w = new QLineEdit(parent);
         else if (parent && type == u"QTextEdit") w = new QTextEdit(parent);
         else if (parent && type == u"QCheckBox") w = new QCheckBox(parent);
+        else if (parent && type == u"QComboBox") w = new QComboBox(parent);
+        else if (parent && type == u"QSpinBox") w = new QSpinBox(parent);
+        else if (parent && type == u"QProgressBar") w = new QProgressBar(parent);
         else if (parent && type == u"QLabel") {
             auto label = new QLabel(parent);
             label->setTextFormat(Qt::PlainText);
@@ -100,12 +131,15 @@ class Preview {
         if (!parent) root.reset(w);
         widgets.append(w);
         w->setObjectName(xml.attributes().value("name").toString());
+        pendingIndex = -2;
         while (xml.readNextStartElement()) {
             if (xml.name() == u"property") property(w);
             else if (xml.name() == u"widget") add(w, depth + 1);
+            else if (xml.name() == u"item" && qobject_cast<QComboBox *>(w)) item(qobject_cast<QComboBox *>(w));
             else if (xml.name() == u"layout") xml.raiseError("Preview requires absolute positions, use Qt Designer");
             else xml.skipCurrentElement();
         }
+        if (auto combo = qobject_cast<QComboBox *>(w); combo && pendingIndex > -2) combo->setCurrentIndex(pendingIndex);
     }
 
 public:

@@ -8,3 +8,5 @@
 {"jsonrpc":"2.0","method":"form.resized","params":{"formId":"main-1","width":600,"height":400}}
 {"jsonrpc":"2.0","method":"form.closing","params":{"formId":"main-1"}}
 {"jsonrpc":"2.0","id":4,"method":"form.cancelClose","params":{"formId":"main-1"}}
+{"jsonrpc":"2.0","method":"event.dispatch","params":{"formId":"main-1","widget":"count","signal":"valueChanged(int)","handler":"Main.count_ValueChanged","args":[42]}}
+{"jsonrpc":"2.0","id":44,"method":"widget.set","params":{"formId":"main-1","widget":"pick","property":"items","value":["Jeden","Dwa"]}}

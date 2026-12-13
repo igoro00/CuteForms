@@ -152,14 +152,14 @@ export function append(project: Project, widget: string, signal: string, parsed:
   const meta = metadata(project, widget);
   if (signal !== meta.signal || !/^[A-Za-z_]\w*$/.test(widget)) throw Error("Invalid event target");
   if (parsed.model) return appendOverride(project, widget, signal, parsed.model, restore);
-  const suffix = signal.startsWith("clicked") ? "Click" : signal.startsWith("toggled") ? "Toggled" : "TextChanged";
-  const base = "on" + widget[0].toUpperCase() + widget.slice(1) + suffix;
+  const oldName = defaultHandler(widget, signal);
+  const base = "on" + widget[0].toUpperCase() + widget.slice(1) + oldName.slice(widget.length + 1);
   const reserved = new Set(project.bindings.map(b => b.handler));
   if (restore !== undefined && (!/^Main\.[A-Za-z_]\w*$/.test(restore) || parsed.names.has(restore.slice(5))))
     throw Error(`Cannot recreate ${restore} safely. Check for an existing declaration or fix the binding.`);
   if (!restore) {
     for (const [id, fn] of parsed.functions) {
-      if (!reserved.has("Main." + id) && (id === widget + "_" + suffix || fn.name?.text === base))
+      if (!reserved.has("Main." + id) && (id === oldName || fn.name?.text === base))
         throw Error("Unbound export " + id + " already exists. Restore its event binding or rename the function.");
     }
   }

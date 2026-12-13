@@ -26,8 +26,21 @@ function element<K extends keyof HTMLElementTagNameMap>(tag:K, parent:HTMLElemen
   return item;
 }
 
-function field(key:string, value:string|number|boolean, change:(value:string|number|boolean)=>void) {
+type Value = string|number|boolean|string[];
+function field(key:string, value:Value, change:(value:Value)=>void) {
   const row = element("label",aside,key === "name" ? "objectName" : key);
+  if (Array.isArray(value)) {
+    // One item per line. Ctrl+Enter or leaving the field applies the list.
+    const area = element("textarea",row);
+    area.name = key;
+    area.value = value.join("\n");
+    area.onkeydown = e=>{ if (e.key === "Enter" && e.ctrlKey) area.blur(); };
+    area.onchange = () => {
+      const items = area.value.split("\n");
+      if (items.join("\n") !== value.join("\n")) change(area.value ? items : []);
+    };
+    return;
+  }
   const input = element("input",row);
   input.name = key;
   input.type = typeof value === "boolean" ? "checkbox" : typeof value === "number" ? "number" : "text";
@@ -124,10 +137,20 @@ function select(name:string) {
   inspect(widget);
 }
 
+// Approximate look only; Preview shows the real Qt rendering.
+function label(w:Widget) {
+  if (w.className === "QCheckBox") return (w.checked ? "☑ " : "☐ ") + w.text;
+  if (w.className === "QComboBox") return w.items[w.currentIndex] ?? "";
+  if (w.className === "QSpinBox") return String(w.value);
+  if (w.className === "QProgressBar") return Math.round(100 * (w.value - w.minimum) / Math.max(1, w.maximum - w.minimum)) + "%";
+  return w.text;
+}
+
 function control(w:Widget) {
   const item = element("div",canvas);
-  const mark = w.className === "QCheckBox" ? (w.checked ? "☑ " : "☐ ") : "";
-  element("span",item,mark + w.text);
+  element("span",item,label(w));
+  if (w.className === "QProgressBar")
+    item.style.setProperty("--fill", Math.max(0, Math.min(100, 100 * (w.value - w.minimum) / Math.max(1, w.maximum - w.minimum))) + "%");
   const handle = element("i",item);
   handle.className = "resize";
   item.dataset.widget = w.name;
