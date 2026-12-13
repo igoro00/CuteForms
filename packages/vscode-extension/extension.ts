@@ -73,7 +73,7 @@ function guarded(fn: () => Promise<unknown>) {
   };
 }
 
-async function launch(command: "run" | "preview", selected?: Document) {
+async function launch(command: "run" | "preview" | "publish", selected?: Document) {
   const uri = (window.tabGroups.activeTabGroup.activeTab?.input as {uri?:vscode.Uri})?.uri;
   const file = selected?.fileName ?? uri?.fsPath ?? join(workspace.workspaceFolders?.[0]?.uri.fsPath ?? "", "cuteforms.json");
   const root = projectRoot(file);
@@ -85,10 +85,21 @@ async function launch(command: "run" | "preview", selected?: Document) {
   if (selected && project.ui !== file) throw Error("Open the startup form first.");
   const cli = process.env.QTF_CLI;
   if (cli && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
-  const args = command === "preview" ? ["preview","Main"] : ["run"];
+  const args = command === "preview" ? ["preview","Main"] : command === "publish" ? ["publish","--target","linux-x64"] : ["run"];
   if (!cli) args.unshift("--no-env-file","--config=/dev/null","--no-install",join(__dirname,"bin","qtf.mjs"));
   const task = new vscode.Task({type:"cuteforms",command}, vscode.TaskScope.Workspace,
-    command, "CuteForms", new vscode.ProcessExecution(cli || "bun", args, {cwd:root}));
+    command, "CuteForms", new vscode.ProcessExecution(cli || "bun", args, {cwd:root}), ["$cuteforms"]);
+  if (command === "publish") {
+    // Registered before starting, so a fast failure is not missed.
+    const ended = vscode.tasks.onDidEndTaskProcess(async e => {
+      const definition = e.execution.task.definition;
+      if (definition.type !== "cuteforms" || definition.command !== "publish") return;
+      ended.dispose();
+      if (e.exitCode !== 0) return void window.showErrorMessage("Publish failed. See the CuteForms terminal.");
+      const answer = await window.showInformationMessage(`Published ${project.name} to dist/${project.name}.`, "Reveal");
+      if (answer) await commands.executeCommand("revealFileInOS", Uri.file(join(root, "dist", project.name, project.name)));
+    });
+  }
   await vscode.tasks.executeTask(task);
 }
 
@@ -111,7 +122,7 @@ function page(webview: vscode.Webview, directory: vscode.Uri) {
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource};">
     <link rel="stylesheet" href="${asset("designer.css")}">
     </head><body>
-    <header><strong>CuteForms</strong><nav></nav><button id="preview">Preview</button><button id="run">▶ Run</button></header>
+    <header><strong>CuteForms</strong><nav></nav><button id="preview">Preview</button><button id="publish">Publish</button><button id="run">▶ Run</button></header>
     <div id="issues" role="alert"></div>
     <main><section><div id="caption"></div><div id="frame"><div id="canvas"></div></div></section><aside></aside></main>
     <footer></footer>
@@ -207,7 +218,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
         if (!m || typeof m !== "object") return;
         if (m.action === "ready") return refresh();
         if (m.version !== doc.version) throw Error("Form changed. Retry with the refreshed form.");
-        if (m.action === "run" || m.action === "preview") return await launch(m.action,doc);
+        if (m.action === "run" || m.action === "preview" || m.action === "publish") return await launch(m.action,doc);
         if (m.action === "repair") {
           if (!root || doc.isDirty) throw Error("Save the form before repairing events.");
           checkSaved(root);
@@ -309,5 +320,6 @@ export function activate(context:vscode.ExtensionContext) {
     }),
     commands.registerCommand("cuteforms.create",guarded(create)),
     commands.registerCommand("cuteforms.run",guarded(()=>launch("run"))),
-    commands.registerCommand("cuteforms.preview",guarded(()=>launch("preview"))));
+    commands.registerCommand("cuteforms.preview",guarded(()=>launch("preview"))),
+    commands.registerCommand("cuteforms.publish",guarded(()=>launch("publish"))));
 }

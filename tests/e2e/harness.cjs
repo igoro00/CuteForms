@@ -10,8 +10,8 @@ const temp = process.env.DEMO_DIR;
 const root = path.join(temp,"Reader");
 const ui = vscode.Uri.file(path.join(root,"forms/Main.ui"));
 const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
-async function waitFor(fn) {
-  for (let i=0;i<100;i++) {
+async function waitFor(fn, tries=100) {
+  for (let i=0;i<tries;i++) {
     if (fn()) return;
     await pause(100);
   }
@@ -88,8 +88,12 @@ exports.run = async () => {
   await waitFor(()=>form.getText()===fs.readFileSync(ui.fsPath,"utf8"));
   await mouse("refined");
   await runInEditor();
-  await run("bun",["--no-env-file","--config=/dev/null","--no-install",process.env.TEST_INSTALLED_CLI,
-    "publish","--target","linux-x64"],{cwd:root});
+  let published;
+  const ended = vscode.tasks.onDidEndTaskProcess(e => { if (e.execution.task.definition.command === "publish") published = e; });
+  await cmd("cuteforms.publish");
+  await waitFor(()=>published, 600);
+  ended.dispose();
+  assert.equal(published.exitCode,0);
   const app = run(path.join(root,"dist/Reader/Reader"),[],{cwd:root,timeout:14000,env:{...process.env,PATH:"/usr/bin"}});
   await check();
   await app;

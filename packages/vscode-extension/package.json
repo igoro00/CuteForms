@@ -47,6 +47,26 @@
         "command": "cuteforms.preview",
         "category": "CuteForms",
         "title": "Preview"
+      },
+      {
+        "command": "cuteforms.publish",
+        "category": "CuteForms",
+        "title": "Publish for Linux x64"
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "cuteforms",
+        "owner": "cuteforms-run",
+        "source": "CuteForms",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^(/.*):(\\d+):(\\d+): error: (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4
+        }
       }
     ],
     "keybindings": [

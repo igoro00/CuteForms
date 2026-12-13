@@ -90,6 +90,20 @@ export function eventMarkers<T extends object>(): T {
   return new Proxy({} as T, {get: () => signals});
 }
 
+// A failing handler must not stop the application. Log "file:line:col: error:"
+// pointing at user code (picked up by the editor's problem matcher), then the
+// stack, and show the message natively. Published builds have no source paths.
+function report(where: string, error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  const stack = error instanceof Error ? error.stack ?? "" : "";
+  const frame = stack.split("\n").map(line => /\(?(\/[^()]+):(\d+):(\d+)\)?$/.exec(line))
+    .find(m => m && !m[1].includes("/src/generated/") && !m[1].startsWith("/$bunfs/"));
+  console.error((frame ? `${frame[1]}:${frame[2]}:${frame[3]}: ` : "") + `error: ${where}: ${message}`);
+  if (stack) console.error(stack);
+  if (!disconnected && supportsMessageBox)
+    dialog.error("Error in " + where, message).catch(() => {}); // e.g. another dialog is open
+}
+
 type Route = {
   widget: string; handler: string; signal: string;
   invoke: (...args: any[]) => unknown;
@@ -107,7 +121,7 @@ async function receive(routes: readonly Route[], ready: Promise<void>, form?: Fo
         if (![width,height].every(n=>Number.isSafeInteger(n) && n>=0)) throw Error("Invalid window size");
         callbacks = callbacks.then(async () => {
           try { await form.onResize(width,height); }
-          catch (error) { console.error("onResize", error); }
+          catch (error) { report("onResize", error); }
         });
         return;
       }
@@ -115,7 +129,7 @@ async function receive(routes: readonly Route[], ready: Promise<void>, form?: Fo
         callbacks = callbacks.then(async () => {
           let allow = false;
           try { allow = await form.onClosing() === true; }
-          catch (error) { console.error("onClosing", error); }
+          catch (error) { report("onClosing", error); }
           if (!disconnected) await rpc<void>(allow ? "form.close" : "form.cancelClose", {formId});
         });
         return;
@@ -132,7 +146,7 @@ async function receive(routes: readonly Route[], ready: Promise<void>, form?: Fo
         throw Error("Invalid event or stale CuteForms registry");
       callbacks = callbacks.then(async () => {
         try { await route.invoke(...p.args); }
-        catch (error) { console.error(route.handler, error); }
+        catch (error) { report(route.invoke.name.replace(/^bound /, "") || route.handler, error); }
       });
       return;
     }
@@ -172,6 +186,9 @@ async function receive(routes: readonly Route[], ready: Promise<void>, form?: Fo
 export async function start(load: () => Promise<{ routes: readonly Route[]; instance?: Form }>) {
   // Redirect before importing even the top-level code of user modules.
   Object.assign(globalThis, { console: new Console(process.stderr) });
+  // Errors from timers or promises nobody awaits: report and keep running.
+  process.on("uncaughtException", error => report("background task", error));
+  process.on("unhandledRejection", error => report("background task", error));
   const { routes, instance } = await load();
   let opened = false;
   const ready = async () => {
@@ -183,13 +200,19 @@ export async function start(load: () => Promise<{ routes: readonly Route[]; inst
     await rpc<void>("form.open", { formId });
     opened = true;
     if (instance) {
-      try { await instance.onLoad(); } catch (error) { console.error("onLoad", error); }
+      try { await instance.onLoad(); } catch (error) { report("onLoad", error); }
       if (disconnected) return;
       await rpc<void>("form.show", {formId});
-      try { await instance.onShown(); } catch (error) { console.error("onShown", error); }
+      try { await instance.onShown(); } catch (error) { report("onShown", error); }
     }
   };
   const initialized = ready();
-  await Promise.all([receive(routes, initialized, instance), initialized]);
-  if (opened && instance) await instance.onClosed();
+  try {
+    await Promise.all([receive(routes, initialized, instance), initialized]);
+  } catch (error) {
+    // A broken session with the host is fatal, unlike errors in user handlers.
+    console.error(error);
+    process.exit(1);
+  }
+  if (opened && instance) await instance.onClosed().catch(error => report("onClosed", error));
 }

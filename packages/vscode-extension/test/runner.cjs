@@ -170,5 +170,31 @@ exports.run=async function() {
   await mouse("complex");
   assert(await complexDoc.save());
   assert.equal(readFileSync(extra.fsPath,"utf8"),complex.replace("<x>12</x>","<x>20</x>"));
+  // A failing handler is reported in Problems at the user's line and in a
+  // native dialog; the application keeps running and exits normally.
+  writeFileSync(root.fsPath+"/src/start.ts",'import { start } from "./generated/runtime";\nawait start(() => import("./generated/registry"));\n');
+  const sourceDoc=await vscode.workspace.openTextDocument(source);
+  const failing=new vscode.WorkspaceEdit();
+  failing.replace(source,new vscode.Range(sourceDoc.positionAt(0),sourceDoc.positionAt(sourceDoc.getText().length)),
+    'import { MainForm } from "./generated/Main.generated";\n\nexport default class Main extends MainForm {\n'+
+    '  override async onShown() {\n    setTimeout(() => this.quit(), 2500);\n    throw new Error("Broken on purpose");\n  }\n}\n');
+  assert(await vscode.workspace.applyEdit(failing));
+  assert(await sourceDoc.save());
+  let finished;
+  const ended=vscode.tasks.onDidEndTaskProcess(e=>{ if(e.execution.task.definition.command==="run") finished=e; });
+  await cmd("cuteforms.run");
+  await cli(process.env.QTF_TEST_XDO,["search","--sync","--onlyvisible","--name","^Error in onShown$"],{timeout:10000});
+  for(let i=0;i<100 && !finished;i++) await pause(100);
+  ended.dispose();
+  assert.equal(finished?.exitCode,0);
+  let problem;
+  for(let i=0;i<50 && !problem;i++){
+    problem=vscode.languages.getDiagnostics(source).find(d=>d.message.includes("Broken on purpose"));
+    if(!problem) await pause(100);
+  }
+  assert(problem,"Expected the runtime error in Problems: "+JSON.stringify(vscode.languages.getDiagnostics().map(([u,d])=>[u.fsPath,d.map(x=>x.message)])));
+  assert.equal(problem.message,"onShown: Broken on purpose");
+  assert.equal(problem.range.start.line,5);
+  console.log("Runtime error reported in Problems and a native dialog; app kept running");
   console.log("CuteForms VSIX integration passed");
 };

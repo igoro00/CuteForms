@@ -52,6 +52,10 @@ export default class Main extends MainForm {
 
 TypeScript checks the control, the signal and the parameter types. Keep one handler per event: an override and a decorator for the same event is reported as a conflict. Unknown overrides, unknown decorated events and methods named like a control are errors. Renaming a control in the designer also updates `this.oldName`, `@events.oldName` and a default-named handler (`oldName_Click` becomes `newName_Click`, including calls to it). Decorated methods keep their own names.
 
+### Errors
+
+If a handler throws, the app shows the message in a native error dialog and keeps running. During **Run** the error also appears in VS Code's **Problems** view, linked to the line in `src/Main.ts`; the full stack is in the CuteForms terminal.
+
 ### Window events
 
 Override any of `onLoad()` (before the window appears), `onShown()`, `onResize(width, height)`, `onClosing()` and `onClosed()`. Return `false` from `onClosing()` to keep the window open. `this.close()` asks `onClosing()` first.
@@ -72,6 +76,8 @@ if (answer === "yes") await this.output.setText("");
 ## 4. Refine and publish
 
 Close the app. Open the saved file with `/usr/lib/qt6/bin/designer forms/Main.ui`, move the input and save. Check the refreshed form in VS Code, run again, then close the app.
+
+In VS Code use **Publish** in the designer (or **CuteForms: Publish for Linux x64**). From a shell:
 
 ```sh
 qtf validate

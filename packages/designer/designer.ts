@@ -200,7 +200,7 @@ caption.onclick = ()=>select("");
 document.addEventListener("keydown",e=>{
   if (selected && e.key==="Delete" && !(e.target instanceof HTMLInputElement)) send("delete");
 });
-for (const id of ["run","preview"]) document.querySelector<HTMLButtonElement>("#"+id)!.onclick = ()=>send(id);
+for (const id of ["run","preview","publish"]) document.querySelector<HTMLButtonElement>("#"+id)!.onclick = ()=>send(id);
 window.addEventListener("message",e=>{
   const data = e.data;
   if (!data || !Array.isArray(data.widgets) || data.version < version) return;

@@ -54,6 +54,44 @@ test("Bun handles split UTF-8 frames, log isolation and two serial async callbac
   }
 });
 
+test("handler and background errors are reported with a source location; the app keeps running", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "qtf errors "));
+  copyFileSync(join(import.meta.dir, "runtime.txt"), join(cwd, "runtime.ts"));
+  writeFileSync(join(cwd, "start.ts"), `import { start, control } from "./runtime";
+let calls = 0;
+async function saveFile(checked: boolean) {
+  if (!calls++) throw new Error("Kaboom");
+  await control("output").setText("still alive");
+}
+setTimeout(() => { throw new Error("Timer broke"); }, 1);
+await start(async () => ({ routes: [{ widget: "btnRun", signal: "clicked(bool)", handler: "Main.btnRun_Click",
+  invoke: saveFile.bind(null) }] }));
+`);
+  const child = Bun.spawn([process.execPath, "start.ts"], { cwd, stdin: "pipe", stderr: "pipe" });
+  const errors = new Response(child.stderr).text();
+  const reader = child.stdout.getReader();
+  const send = (data: string) => { child.stdin.write(data); child.stdin.flush(); };
+  const next = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  const reply = (id: number, result: unknown) => JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n";
+  const event = JSON.stringify({ jsonrpc: "2.0", method: "event.dispatch", params: { formId: "main-1",
+    widget: "btnRun", signal: "clicked(bool)", handler: "Main.btnRun_Click", args: [false] } }) + "\n";
+  try {
+    send(reply((await next()).id, { version: 1, capabilities: [] }));
+    send(reply((await next()).id, null) + event + event);
+    const set = await next();
+    expect(set.params.value).toBe("still alive");
+    send(reply(set.id, null));
+    child.stdin.end();
+    expect(await child.exited).toBe(0);
+    const log = await errors;
+    expect(log).toContain(join(cwd, "start.ts") + ":4:27: error: saveFile: Kaboom");
+    expect(log).toMatch(/start\.ts:7:\d+: error: background task: Timer broke/);
+  } finally {
+    child.kill();
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});
+
 test("malformed, oversized or interrupted replies fail the Bun backend", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "qtf protocol "));
   try {

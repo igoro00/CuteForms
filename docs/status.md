@@ -2,7 +2,17 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
-## Native Wayland (2026-12-14)
+## Runtime errors and Publish in VS Code (2026-12-13)
+
+An exception in a handler, lifecycle method, timer or unawaited promise no longer only goes to stderr. The SDK logs `file:line:col: error: method: message` pointing at the first frame in user code, then the stack, and shows a native error dialog. The app keeps running. A broken session with the host is still fatal (exit 1). Run tasks use a `$cuteforms` problem matcher, so errors appear in Problems and link to the line. Published builds are minified, so the dialog and log show the message without a source location. **CuteForms: Publish for Linux x64** (also a designer button) runs `qtf publish` as a task and offers to reveal the output.
+
+- PASS: `bun run test` (31 tests; new SDK test: handler error with exact location, timer error, later events still dispatched, exit 0), installed VSIX on VS Code 1.100.3 and 1.150.0 (`onShown` throws: Problems entry at `src/Main.ts` line 6, native "Error in onShown" dialog, normal exit 0), Reader E2E now publishing through the command (8.796 s to first callback), `tests/integration/linux.py`, `tests/wayland/test.py`.
+
+## Hosted CI (2026-12-13)
+
+First verified GitHub Actions run (Debian 13 container) on `master` at `84d0bde`: unit and type checks, native build and CTest, protocol tests, official Designer round trip, integration test (PATH-only publication), installed VSIX on VS Code 1.100.3, Reader E2E (8.434 s to first callback) and Restricted Mode, all passing in 2 min 46 s. The Wayland test is local only.
+
+## Native Wayland (2026-12-13)
 
 Until now all GUI tests forced X11 (Xvfb). On the developer's KDE Plasma Wayland session, VS Code and Plasma do not set `QT_QPA_PLATFORM`, so CuteForms apps already ran natively on Wayland there; only the agent shell had `QT_QPA_PLATFORM=xcb`. No host or SDK change was required.
 
@@ -112,4 +122,4 @@ The feature and timing tests deliberately trust their generated projects. The la
 
 ## Remaining work
 
-Hosted CI is unverified. Its Linux workflow now also downloads SHA-256-checked VS Code 1.100.3 and runs the three desktop suites above. The archive and commands were tested locally; workflow YAML and shell syntax were checked. CI uses PATH-only publication smoke testing; the stronger bubblewrap test ran locally. The IDE canvas approximates Qt. Keep layout editing, resource packaging, custom plugins, multi-form support, wider signals, dedicated logging transport, recovery across power loss and accessibility testing on a physical desktop for later work. Before release, review the name and licenses and rerun packaging tests on intended target distributions. No other OS or production language backend was implemented.
+Hosted CI passes on GitHub Actions (see above). CI uses PATH-only publication smoke testing; the stronger bubblewrap test ran locally. The IDE canvas approximates Qt. Keep layout editing, resource packaging, custom plugins, multi-form support, wider signals, dedicated logging transport, recovery across power loss and accessibility testing on a physical desktop for later work. Before release, review the name and licenses and rerun packaging tests on intended target distributions. No other OS or production language backend was implemented.

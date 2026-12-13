@@ -14,4 +14,5 @@ See the [quickstart](docs/quickstart.md#choose-your-own-method-name) for example
 
 - [ ] Detect stale references outside `src/Main.ts`.
 - [ ] Navigate to the failing source location from diagnostics.
-- [ ] Improve runtime exception reporting for callbacks.
+- [x] Improve runtime exception reporting for callbacks.
+- [x] Publish from VS Code.
