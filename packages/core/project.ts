@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { parseUi, registry, type Widget } from "../ui-xml/index.ts";
 
 export type Binding = { widget: string; signal: string; handler: string };
@@ -114,6 +114,9 @@ export function readProject(dir: string, draft?: { file: string; xml: string }, 
     paths[n] = { ui, events };
   }
   check(names.includes(startupForm), "startupForm must name one of the forms");
+  // The host finds other forms beside the startup form.
+  check(new Set(names.map(n => dirname(paths[n].ui))).size === 1 && new Set(names.map(n => dirname(paths[n].events))).size === 1,
+    "Keep all forms' .ui files in one folder and all .events.json files in one folder");
   form ??= names.find(n => paths[n].ui === draft?.file) ?? startupForm;
   check(names.includes(form!), "Unknown form " + form);
   const { ui, events } = paths[form!];

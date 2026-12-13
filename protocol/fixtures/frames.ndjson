@@ -14,3 +14,6 @@
 {"jsonrpc":"2.0","id":46,"method":"widget.invoke","params":{"formId":"main-1","widget":"log","method":"appendText","args":["line 1\n"]}}
 {"jsonrpc":"2.0","method":"event.dispatch","params":{"formId":"main-1","widget":"table","signal":"cellClicked(int,int)","handler":"Main.table_CellClicked","args":[2,0]}}
 {"jsonrpc":"2.0","id":47,"method":"widget.set","params":{"formId":"main-1","widget":"table","property":"rows","value":[["a","b"],["c",""]]}}
+{"jsonrpc":"2.0","id":48,"method":"form.open","params":{"formId":"Settings-1","form":"Settings"}}
+{"jsonrpc":"2.0","id":49,"method":"form.show","params":{"formId":"Settings-1","modal":true}}
+{"jsonrpc":"2.0","id":50,"method":"dialog.message","params":{"kind":"information","title":"Saved","text":"Done","formId":"Settings-1"}}

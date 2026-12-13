@@ -93,12 +93,12 @@ test("qtf form add creates an independent second form with its own class, handle
   expect(readFileSync(location.file, "utf8")).toContain("override async ok_Click(checked: boolean)");
   expect(JSON.parse(readFileSync(join(root, "forms/Settings.events.json"), "utf8")).bindings)
     .toEqual([{ widget: "ok", signal: "clicked(bool)", handler: "Settings.ok_Click" }]);
-  expect(readFileSync(join(root, "src/generated/Settings.registry.ts"), "utf8")).toContain('handlers["ok_Click"]');
+  expect(readFileSync(join(root, "src/generated/Settings.registry.ts"), "utf8")).toContain('method: "ok_Click"');
   expect(readFileSync(join(root, "src/Main.ts"), "utf8")).toBe(main);
   expect(() => ensureHandler(root, "ok")).toThrow(/Unknown widget/);
   expect(validate(root).form).toBe("Main");
   generate(root);
-  expect(readFileSync(join(root, "src/generated/registry.ts"), "utf8")).toContain('export * from "./Main.registry"');
+  expect(readFileSync(join(root, "src/generated/registry.ts"), "utf8")).toContain('export const startup = "Main";\nexport const forms = {\n  "Main": () => import("./Main.registry"),\n  "Settings": () => import("./Settings.registry"),\n};');
   // Strict validation covers every form.
   writeFileSync(join(root, "src/Settings.ts"), readFileSync(join(root, "src/Settings.ts"), "utf8").replace("ok_Click", "ok_Clik"));
   expect(() => validate(root)).toThrow(/Unknown override ok_Clik/);

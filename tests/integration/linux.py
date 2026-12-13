@@ -274,9 +274,80 @@ def run(root, local):
     print("Published test:", "PATH-only" if local else "isolated, no Bun installed")
 
 
+MAIN_MULTI = '''import { MainForm } from "./generated/Main.generated";
+import Settings from "./Settings";
+
+export default class Main extends MainForm {
+  override async btnRun_Click(checked: boolean): Promise<void> {
+    const settings = new Settings();
+    await settings.showModal();
+    await Bun.write(process.env.QTF_PROBE! + "/result", settings.choice + "|" + settings.formId);
+  }
+}
+'''
+SETTINGS = '''import { SettingsForm } from "./generated/Settings.generated";
+
+export default class Settings extends SettingsForm {
+  choice = "";
+  override async onLoad() { await this.field.setText("from settings"); }
+  override async ok_Click(checked: boolean): Promise<void> {
+    this.choice = await this.field.getText();
+    await this.close();
+  }
+  override async onClosed() { await Bun.write(process.env.QTF_PROBE! + "/closed", "1"); }
+}
+'''
+
+
+def multi(root):
+    """Main opens Settings modally; Settings returns a value and closes itself."""
+    project = root / "Multi"
+    cli(root, "init", "Multi", "--lang", "bun")
+    cli(project, "form", "add", "Settings")
+    ui = project / "forms/Settings.ui"
+    form = ET.parse(ui)
+    for cls, name, y in [("QLineEdit", "field", 20), ("QPushButton", "ok", 60)]:
+        w = ET.SubElement(form.find("widget"), "widget", {"class": cls, "name": name})
+        rect = ET.SubElement(ET.SubElement(w, "property", {"name": "geometry"}), "rect")
+        for k, v in zip("x y width height".split(), [20, y, 160, 32]):
+            ET.SubElement(rect, k).text = str(v)
+    form.write(ui, encoding="utf-8")
+    (project / "src/Main.ts").write_text(MAIN_MULTI)
+    (project / "src/Settings.ts").write_text(SETTINGS)
+    cli(project, "validate")
+    cli(project, "publish", "--target", "linux-x64")
+    for label, command in [("source", [CLI, "run"]), ("published", [project / "dist/Multi/Multi"])]:
+        probe = root / ("multi " + label)
+        probe.mkdir()
+        env = dict(os.environ, QTF_PROBE=str(probe))
+        with subprocess.Popen(command, cwd=project, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True) as app:
+            try:
+                main = subprocess.check_output(["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Multi$"],
+                                               text=True, timeout=10).splitlines()[0]
+                subprocess.run(["xdotool", "mousemove", "--window", main, "80", "36", "click", "1"], timeout=3, check=True)
+                second = subprocess.check_output(["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Settings$"],
+                                                 text=True, timeout=10).splitlines()[0]
+                subprocess.run(["xdotool", "mousemove", "--window", second, "100", "76", "click", "1"], timeout=3, check=True)
+                deadline = time.monotonic() + 8
+                while not (probe / "result").exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                assert (probe / "result").read_text() == "from settings|Settings-1", (probe / "result").read_text()
+                assert (probe / "closed").exists()
+                close_window(main)
+                logs, _ = app.communicate(timeout=6)
+                assert app.returncode == 0, logs
+                print("Two forms (" + label + "): modal Settings returned a value and closed")
+            except BaseException:
+                app.kill()
+                print(app.communicate()[0])
+                raise
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="CuteForms integration ") as temp:
+        multi(Path(temp))
         run(Path(temp), args.local)

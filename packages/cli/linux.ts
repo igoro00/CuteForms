@@ -85,17 +85,18 @@ export function launch(root: string, command: "run" | "preview", form?: string) 
     run(executable(preview), [project.ui], dirname(preview));
     return { project: project.name };
   }
-  const { project, issues, warnings } = prepareRun(root);
+  const { project, forms, issues, warnings } = prepareRun(root);
   for (const issue of issues) console.error(position(issue.at) + "warning: event disabled: " + issue.message);
   for (const warning of warnings) console.error(position(warning.at) + "warning: " + warning.message);
   // Both the host and generated registry must see precisely the active set.
   // Never replace the author's events file to launch a development session.
   const temp = issues.length ? mkdtempSync(join(tmpdir(), "cuteforms-run-")) : undefined;
   try {
-    const events = temp ? join(temp, "Main.events.json") : project.events;
-    if (temp) writeFileSync(events, JSON.stringify({
-      schemaVersion: 1, form: "Main.ui", bindings: project.bindings,
+    // The host finds every form's events beside the startup form's events.
+    if (temp) for (const f of forms) writeFileSync(join(temp, f.form + ".events.json"), JSON.stringify({
+      schemaVersion: 1, form: f.form + ".ui", bindings: f.bindings,
     }), { flag: "wx" });
+    const events = temp ? join(temp, project.form + ".events.json") : project.events;
     run(executable(host), [project.ui, events, process.execPath, project.entrypoint], root);
   } finally {
     if (temp) rmSync(temp, { recursive: true, force: true });
@@ -172,8 +173,12 @@ export function build(root: string, publish: boolean, archive = false) {
     run(process.execPath, ["build", entrypoint, "--compile", "--minify", "--outfile", backend], project.root);
     checkBinary(backend);
     copyFileSync(host, join(app, name));
-    copyFileSync(ui, join(app, "resources/Main.ui"));
-    copyFileSync(events, join(app, "resources/Main.events.json"));
+    // Every form, side by side. The launcher looks for resources/Main.ui only to find this folder.
+    for (const f of project.forms) {
+      const p = readProject(root, undefined, f);
+      copyFileSync(p.ui, join(app, `resources/${f}.ui`));
+      copyFileSync(p.events, join(app, `resources/${f}.events.json`));
+    }
     notices(join(app, "licenses"));
     writeFileSync(join(app, marker), name);
     if (previous) renameSync(path, backup);

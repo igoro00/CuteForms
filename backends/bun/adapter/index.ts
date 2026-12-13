@@ -65,21 +65,26 @@ ${controls.join("\n")}
 ` + classSource(contract);
   const { form: name, startupForm } = project;
   // registry.ts lists every form; each form has its own generated module and routes.
+  const loaders = project.forms.map(f => `  ${JSON.stringify(f)}: () => import("./${f}.registry"),`);
   const files: Record<string, string> = { "runtime.ts": sdk, [name + ".generated.ts"]: form,
-    "registry.ts": marker + `export * from "./${startupForm}.registry";\n` };
+    "registry.ts": marker + `export const startup = ${JSON.stringify(startupForm)};
+export const forms = {
+${loaders.join("\n")}
+};
+` };
   if (parsed) {
+    // Class forms route to a method of the open instance; function exports to the function.
     const routes = project.bindings.map(binding => {
       const method = parsed.model ? resolveHandler(parsed,binding)!.name!.getText() : methodOf(binding.handler);
-      const invoke = `handlers[${JSON.stringify(method)}]` + (parsed.model ? ".bind(handlers)" : "");
-      return "  { ..." + JSON.stringify(binding) + ", invoke: " + invoke + " },";
+      const target = parsed.model ? "method: " + JSON.stringify(method) : `invoke: handlers[${JSON.stringify(method)}]`;
+      return "  { ..." + JSON.stringify(binding) + ", " + target + " },";
     });
     const imports = parsed.model ? `import ${name} from "../${name}";
-export const instance = new ${name}();
-const handlers = instance;` : `import * as handlers from "../${name}";`;
+export const form = ${name};` : `import * as handlers from "../${name}";`;
     files[name + ".registry.ts"] = marker + `${imports}
 export const routes = [
 ${routes.join("\n")}
-] as const;
+];
 `;
   }
   const dir = join(project.root, "src", "generated");

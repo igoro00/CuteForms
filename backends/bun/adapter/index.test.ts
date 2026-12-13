@@ -145,7 +145,7 @@ test("class forms: override stubs, typed decorators, conflicts and this-referenc
   generate(root);
   const bindings = JSON.parse(read("Main.events.json")).bindings;
   expect(bindings.map((b: { widget: string }) => b.widget)).toEqual(["btnRun", "input"]);
-  expect(read("src/generated/Main.registry.ts")).toContain('handlers["filterRows"].bind(handlers)');
+  expect(read("src/generated/Main.registry.ts")).toContain('method: "filterRows"');
   const source = read("src/Main.ts");
   expect(ensureHandler(root, "input").created).toBe(false);
   expect(read("src/Main.ts")).toBe(source);
@@ -187,7 +187,7 @@ test("class forms: override stubs, typed decorators, conflicts and this-referenc
   expect(moved).not.toContain("btnRun");
   expect(validate(root).bindings.map(b => b.handler)).toEqual(["Main.start_Click", "Main.query_TextChanged"]);
   expect(read("src/generated/Main.generated.ts")).toContain("protected async start_Click(");
-  expect(read("src/generated/Main.registry.ts")).toContain('handlers["start_Click"]');
+  expect(read("src/generated/Main.registry.ts")).toContain('method: "start_Click"');
 });
 
 test("combo box, spin box and progress bar get typed members and handlers", () => {

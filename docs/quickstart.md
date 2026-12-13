@@ -78,6 +78,22 @@ override async btnRun_Click() {
 
 `runProcess` runs the program directly (no shell), streams stdout and stderr into the text edit as they arrive and returns `{ exitCode, output }`. The window stays responsive. `appendText` adds plain text at the end of a text edit and scrolls to it.
 
+### More windows
+
+Run **CuteForms: Add Form** (or `qtf form add Settings`). It creates `forms/Settings.ui` and `src/Settings.ts` with `export default class Settings extends SettingsForm`. Design it and double-click its controls as usual. Open it from code:
+
+```ts
+import Settings from "./Settings";
+
+override async btnOptions_Click() {
+  const settings = new Settings();
+  await settings.showModal();          // waits until it closes; show() does not wait
+  await this.label1.setText(settings.choice);
+}
+```
+
+In `Settings`, set fields such as `choice` and call `await this.close()`. Each window has its own `onLoad`, `onShown`, `onClosing` and `onClosed`. Closing the main window ends the application. Keep all forms in the same `forms/` folder.
+
 ### Errors
 
 If a handler throws, the app shows the message in a native error dialog and keeps running. During **Run** the error also appears in VS Code's **Problems** view, linked to the line in `src/Main.ts`; the full stack is in the CuteForms terminal.

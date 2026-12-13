@@ -43,9 +43,9 @@ public:
     }
 };
 
-bool bindSignal(QWidget *widget, const QJsonObject &binding, const Form::Dispatch &dispatch) {
+bool bindSignal(QWidget *widget, const QJsonObject &binding, const Form::Dispatch &dispatch, const QString &formId) {
     auto signal = binding["signal"].toString();
-    auto notify = [dispatch, binding](QJsonArray args) {
+    auto notify = [dispatch, binding, formId](QJsonArray args) {
         dispatch({{"widget", binding["widget"]}, {"handler", binding["handler"]},
                   {"signal", binding["signal"]}, {"args", args}, {"formId", formId}});
     };
@@ -93,7 +93,7 @@ bool Form::load(const QString &uiPath, const QString &eventsPath, const Dispatch
         auto name = b["widget"].toString();
         auto key = qMakePair(name, b["signal"].toString());
         if (bound.contains(key) || b["handler"].toString().isEmpty() ||
-            !bindSignal(controls.value(name), b, dispatch)) return false;
+            !bindSignal(controls.value(name), b, dispatch, id)) return false;
         bound.insert(key);
     }
     return true;

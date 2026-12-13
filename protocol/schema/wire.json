@@ -57,7 +57,12 @@
           "type": "object",
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
+            },
+            "form": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
             }
           },
           "required": [
@@ -96,7 +101,15 @@
           "type": "object",
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
+            },
+            "form": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+            },
+            "modal": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -160,7 +173,8 @@
           "type": "object",
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             },
             "widget": {
               "type": "string",
@@ -221,7 +235,8 @@
           "type": "object",
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             },
             "widget": {
               "type": "string",
@@ -321,6 +336,10 @@
                 "error",
                 "question"
               ]
+            },
+            "formId": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             }
           },
           "required": [
@@ -360,6 +379,10 @@
             },
             "filter": {
               "type": "string"
+            },
+            "formId": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             }
           },
           "required": [
@@ -399,7 +422,8 @@
           "additionalProperties": false,
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             }
           }
         }
@@ -430,7 +454,8 @@
           "additionalProperties": false,
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             },
             "width": {
               "type": "integer",
@@ -559,7 +584,8 @@
           "type": "object",
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             },
             "widget": {
               "type": "string",
@@ -636,6 +662,10 @@
             },
             "filter": {
               "type": "string"
+            },
+            "formId": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             }
           },
           "required": [
@@ -684,7 +714,8 @@
           "additionalProperties": false,
           "properties": {
             "formId": {
-              "const": "main-1"
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
             },
             "widget": {
               "type": "string",

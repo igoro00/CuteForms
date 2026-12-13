@@ -143,7 +143,7 @@ export function classSource(project: Project) {
     const meta = registry[widget.className];
     if (!meta || reserved.has(widget.name)) continue;
     const key = JSON.stringify(widget.name);
-    fields.push(`  readonly [${key}] = form[${key}];`);
+    fields.push(`  readonly [${key}]: typeof form[${key}] = control(${key}, this.formId);`);
     if (!meta.signal) continue;
     const method = methodName(project, widget.name, meta.signal);
     if (/^[A-Za-z_]\w*$/.test(method) && !reserved.has(method) &&
@@ -153,6 +153,7 @@ export function classSource(project: Project) {
   }
   return `
 export class ${project.form}Form extends Form {
+  static override readonly formName = ${JSON.stringify(project.form)};
 ${fields.join("\n")}
 ${methods.join("\n")}
 }

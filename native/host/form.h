@@ -6,10 +6,10 @@
 #include <functional>
 #include <memory>
 
-inline constexpr auto formId = "main-1";
-
 class Form {
 public:
+    explicit Form(QString id = "main-1") : id(std::move(id)) {}
+    const QString id; // formId on the wire
     using Dispatch = std::function<void(QJsonObject)>;
     bool load(const QString &ui, const QString &events, const Dispatch &dispatch);
     QWidget *window() const { return root.get(); }

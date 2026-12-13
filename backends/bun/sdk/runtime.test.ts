@@ -11,12 +11,12 @@ test("Bun handles split UTF-8 frames, log isolation and two serial async callbac
     await start(async () => {
       console.log("ordinary log");
       const output = control("output");
-      return {routes:[{ widget:"btnRun", signal:"clicked(bool)", handler:"Main.btnRun_Click",
-        invoke: async (checked: boolean) => {
+      return { startup: "Main", forms: { Main: async () => ({ routes: [{ widget:"btnRun", signal:"clicked(bool)",
+        handler:"Main.btnRun_Click", invoke: async (checked: boolean) => {
           const value = await output.getText();
           await output.setText(checked + value);
         }
-      }]};
+      }] }) } };
     });
   `);
   const child = Bun.spawn([process.execPath, "start.ts"], { cwd, stdin: "pipe", stderr: "pipe" });
@@ -64,8 +64,8 @@ async function saveFile(checked: boolean) {
   await control("output").setText("still alive");
 }
 setTimeout(() => { throw new Error("Timer broke"); }, 1);
-await start(async () => ({ routes: [{ widget: "btnRun", signal: "clicked(bool)", handler: "Main.btnRun_Click",
-  invoke: saveFile.bind(null) }] }));
+await start(async () => ({ startup: "Main", forms: { Main: async () => ({ routes: [{ widget: "btnRun",
+  signal: "clicked(bool)", handler: "Main.btnRun_Click", invoke: saveFile.bind(null) }] }) } }));
 `);
   const child = Bun.spawn([process.execPath, "start.ts"], { cwd, stdin: "pipe", stderr: "pipe" });
   const errors = new Response(child.stderr).text();
@@ -115,7 +115,7 @@ test("malformed, oversized or interrupted replies fail the Bun backend", async (
     copyFileSync(join(import.meta.dir, "runtime.txt"), join(cwd, "runtime.ts"));
     writeFileSync(join(cwd, "start.ts"), `
       import { start } from "./runtime";
-      await start(async () => ({ routes: [] }));
+      await start(async () => ({ startup: "Main", forms: { Main: async () => ({ routes: [] }) } }));
     `);
     for (const [frame, diagnostic] of [
       ["", "disconnected"],

@@ -30,7 +30,7 @@ Designer
 - [x] Robust external-edit handling: a save by Qt Designer during unsaved designer edits asks Load from Disk / Keep My Changes.
 
 Project and runtime
-- [ ] Multiple forms: `qtf form add NAME`, open/close forms from code.
+- [x] Multiple forms: `qtf form add NAME` / **CuteForms: Add Form**, `await new Settings().show()` / `showModal()`, `close()`, per-window lifecycle and events.
 - [x] `qtf backends list`.
 - [x] Logging/IPC isolation: protocol on a private local socket (named pipe on Windows); stdout is free for logs; stdio fallback for other peers.
 - [x] CLI-wrapper helpers: `this.runProcess([...], { output })` streams into a text edit; `appendText` on text edits.
