@@ -7,6 +7,7 @@ import { ensureHandler, generate, validate } from "../core/index.ts";
 import { addWidget, newWidget } from "../ui-xml/index.ts";
 import { createForm, createProject } from "./project.ts";
 import { bunFlags } from "./flags.ts";
+import { target } from "./platform.ts";
 
 const roots: string[] = [];
 function fixture() {
@@ -60,7 +61,7 @@ test("machine output and error statuses from actual CLI, no untrusted preloads",
   expect(cli(["backends", "list"], 0).backends).toEqual([{ id: "bun", name: "Bun (TypeScript)", builtIn: true }]);
   expect(cli(["backends", "remove"], 1).error).toContain("qtf backends list");
   expect(cli(["handler", "ensure", "Main", "btnRun", "unknown"], 1).error).toContain("signal");
-  expect(cli(["publish", "--target", "unsupported"], 1).error).toContain("linux-x64");
+  expect(cli(["publish", "--target", "unsupported"], 1).error).toContain(target);
   expect(existsSync(join(root, "executed"))).toBe(false);
 }, 20000);
 
