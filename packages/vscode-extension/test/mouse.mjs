@@ -61,9 +61,10 @@ try{
    let y=260;
    for(const tool of ["QComboBox","QSpinBox","QProgressBar","QListWidget","QTableWidget"]){
      await mouse.move(...await point("[data-tool="+tool+"]"));await mouse.down();
-     // The table goes to the right so it does not cover the list.
-     await mouse.move(...await point("#canvas",tool==="QTableWidget"?520:300,y),{steps:16});await mouse.up();
-     await delay(300);
+      // Keep the table away from the list and the bottom resize handle.
+      const drop=tool==="QTableWidget"?[520,370]:[300,y];
+      await mouse.move(...await point("#canvas",...drop),{steps:16});await mouse.up();
+      await point("[data-widget="+tool[1].toLowerCase()+tool.slice(2)+"1]");
      y+=50;
    }
    await mouse.click(...await point("[data-widget=comboBox1]"));
