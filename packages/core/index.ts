@@ -1,9 +1,19 @@
 import { readFileSync } from "node:fs";
 import { adapter } from "../../backends/bun/adapter/index.ts";
 import { parseUi, registry, updateWidget } from "../ui-xml/index.ts";
-import { readProject, type Binding, type Project } from "./project.ts";
+import { readProject, type Binding, type Project, type SourceLocation } from "./project.ts";
 
-export { loadProject, readProject, type Project, type Binding, type BindingIssue } from "./project.ts";
+export { loadProject, readProject, type Project, type Binding, type BindingIssue, type CodeIssue, type SourceLocation } from "./project.ts";
+
+function strict(...lists: { message: string }[][]) {
+  const problems = lists.flat();
+  if (problems.length) throw Error(problems.map(i => i.message).join("\n"));
+}
+
+/** "file:line:col: " with one-based numbers, as compilers print it. */
+export function position(at?: SourceLocation) {
+  return at ? `${at.file}:${at.line + 1}:${at.column + 1}: ` : "";
+}
 
 export function inspectProject(root: string) {
   return adapter.inspect(readProject(root));
@@ -28,22 +38,22 @@ export function ensureHandler(root: string, widget: string, signal?: string, res
 }
 
 export function validate(root: string) {
-  const { project, issues } = inspectProject(root);
-  if (issues.length) throw Error(issues.map(i => i.message).join("\n"));
+  const { project, issues, warnings } = inspectProject(root);
+  strict(issues, warnings);
   return project;
 }
 
 export function prepareRun(root: string) {
   const saved = readProject(root);
-  const { project, active, issues } = adapter.inspect(saved);
+  const { project, active, issues, warnings } = adapter.inspect(saved);
   adapter.generate(active, issues.length ? [] : [eventsEdit(saved, project.bindings)], project);
-  return { project: active, issues };
+  return { project: active, issues, warnings };
 }
 
 export function generate(root: string): void {
   const saved = readProject(root);
-  const {project, issues} = adapter.inspect(saved);
-  if (issues.length) throw Error(issues.map(i=>i.message).join("\n"));
+  const {project, issues, warnings} = adapter.inspect(saved);
+  strict(issues, warnings);
   adapter.generate(project, [eventsEdit(saved,project.bindings)]);
 }
 

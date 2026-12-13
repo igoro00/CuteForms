@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 import { createProject } from "../cli/project.ts";
 import {
   disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
-  type BindingIssue,
+  type BindingIssue, type CodeIssue,
 } from "../core/index.ts";
 import { addWidget, deleteWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
 
@@ -146,6 +146,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   const root = projectRoot(doc.fileName);
   let selection: string | undefined;
   let draftTypes = false;
+  let sourceDiagnostics = new Set<string>();
   function syncTypes(xml?: string) {
     if (!root || !workspace.isTrusted) return;
     const generated = join(root,"src","generated");
@@ -157,20 +158,31 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   function refresh() {
     let widgets:Widget[] = [], issue = "";
     let problems: BindingIssue[] = [];
+    let warnings: CodeIssue[] = [];
     try {
       const xml = doc.getText();
       widgets = parseUi(xml);
       syncTypes(xml);
       if (root && !doc.isDirty) {
         const result = inspectProject(root);
-        if (result.project.ui === doc.fileName) problems = result.issues;
+        if (result.project.ui === doc.fileName) ({ issues: problems, warnings } = result);
       }
     } catch (e) {
       issue = String(e);
     }
-    const messages = issue ? [issue] : problems.map(p => p.message);
+    const messages = issue ? [issue] : [...problems, ...warnings].map(p => p.message);
     diagnostics.set(doc.uri, messages.map(message=>new vscode.Diagnostic(new vscode.Range(0,0,0,1),message)));
-    void view.postMessage({version:doc.version,widgets,registry,issue,problems,selection});
+    // Also mark the code itself, so the Problems entry opens the method.
+    const code = new Map<string, vscode.Diagnostic[]>();
+    for (const { message, at } of [...problems, ...warnings]) {
+      if (!at) continue;
+      const pos = new vscode.Position(at.line, at.column);
+      code.set(at.file, [...code.get(at.file) ?? [], new vscode.Diagnostic(new vscode.Range(pos, pos.translate(0, 1)), message, vscode.DiagnosticSeverity.Warning)]);
+    }
+    for (const file of sourceDiagnostics) if (!code.has(file)) diagnostics.delete(Uri.file(file));
+    for (const [file, list] of code) diagnostics.set(Uri.file(file), list);
+    sourceDiagnostics = new Set(code.keys());
+    void view.postMessage({version:doc.version,widgets,registry,issue,problems,warnings:warnings.map(w=>w.message),selection});
     selection = undefined;
   }
   async function rename(root: string, from: string, to: string, reconnect: boolean, version: number) {
@@ -303,6 +315,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   panel.onDidDispose(()=>{
     listeners.forEach(l=>l.dispose());
     diagnostics.delete(doc.uri);
+    for (const file of sourceDiagnostics) diagnostics.delete(Uri.file(file));
     // VS Code can close a discarded draft without another document change.
     if (draftTypes) {
       try { syncTypes(); }

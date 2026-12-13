@@ -2,7 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bindingIssues, type BindingIssue, type Project } from "../../../packages/core/project.ts";
+import ts from "typescript";
+import { bindingIssues, type BindingIssue, type CodeIssue, type Project } from "../../../packages/core/project.ts";
 import { registry } from "../../../packages/ui-xml/index.ts";
 import { append, cursor, handlerIssues, parse, renameReferences, resolveHandler } from "../codegen/handlers.ts";
 import { classSource, discover } from "../codegen/classes.ts";
@@ -25,13 +26,24 @@ function read(path: string) {
 function analyze(project: Project, source?: string) {
   const file = join(project.root,"src","Main.ts");
   const parsed = parse(file,source ?? read(file));
-  if (parsed.model) project = discover(project,parsed.model);
+  let problems: {message: string; node: ts.Node}[] = [];
+  if (parsed.model) ({project, problems} = discover(project,parsed.model));
   const issues = bindingIssues(project);
   const active = () => ({...project, bindings:project.bindings.filter(b=>!issues.some(i=>i.binding===b))});
   issues.push(...handlerIssues(active(),parsed));
+  const at = (node: ts.Node) => {
+    const { line, character } = parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source));
+    return { file, line, column: character };
+  };
+  // Point at the handler if it exists, otherwise at the form class.
+  for (const issue of issues) {
+    const fn = resolveHandler(parsed, issue.binding);
+    issue.at = at(fn?.name ?? parsed.model?.node.name ?? parsed.source);
+  }
+  const warnings: CodeIssue[] = problems.map(p => ({ message: p.message, at: at(p.node) }));
   const methods = Object.fromEntries(active().bindings.map(b =>
     [b.widget,resolveHandler(parsed,b)?.name?.getText() ?? b.handler.slice(5)]));
-  return {project, active:active(), issues, methods, parsed};
+  return {project, active:active(), issues, warnings, methods, parsed};
 }
 
 function generated(project: Project, parsed?: ReturnType<typeof parse>, contract = project): Edit[] {
@@ -111,7 +123,7 @@ function apply(project: Project, edits: Edit[]) {
 export interface LanguageAdapter {
   id: string;
   inspect(project: Project, source?: string): {
-    project: Project; active: Project; issues: BindingIssue[]; methods: Record<string,string>;
+    project: Project; active: Project; issues: BindingIssue[]; warnings: CodeIssue[]; methods: Record<string,string>;
   };
   renameReferences(project: Project, oldName: string, newName: string):
     Edit & { count: number; handlers: Record<string, string> };
@@ -123,8 +135,8 @@ export interface LanguageAdapter {
 export const adapter: LanguageAdapter = {
   id: "bun",
   inspect(project, source) {
-    const {project: effective, active, issues, methods} = analyze(project,source);
-    return {project:effective, active, issues, methods};
+    const {project: effective, active, issues, warnings, methods} = analyze(project,source);
+    return {project:effective, active, issues, warnings, methods};
   },
   renameReferences(project, oldName, newName) {
     const file = join(project.root, "src", "Main.ts");

@@ -223,6 +223,7 @@ window.addEventListener("message",e=>{
     if (kind === "orphan") action("Reconnect…","reconnect");
     action("Disconnect event","disconnect");
   }
+  for (const message of data.warnings ?? []) element("span",element("div",issues),message);
   canvas.hidden = !form;
   nav.replaceChildren();
   caption.textContent = "";

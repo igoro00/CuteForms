@@ -177,7 +177,8 @@ exports.run=async function() {
   const failing=new vscode.WorkspaceEdit();
   failing.replace(source,new vscode.Range(sourceDoc.positionAt(0),sourceDoc.positionAt(sourceDoc.getText().length)),
     'import { MainForm } from "./generated/Main.generated";\n\nexport default class Main extends MainForm {\n'+
-    '  override async onShown() {\n    setTimeout(() => this.quit(), 2500);\n    throw new Error("Broken on purpose");\n  }\n}\n');
+    '  override async onShown() {\n    setTimeout(() => this.quit(), 2500);\n    throw new Error("Broken on purpose");\n  }\n'+
+    '  override async label_Clik() {}\n}\n');
   assert(await vscode.workspace.applyEdit(failing));
   assert(await sourceDoc.save());
   let finished;
@@ -195,6 +196,8 @@ exports.run=async function() {
   assert(problem,"Expected the runtime error in Problems: "+JSON.stringify(vscode.languages.getDiagnostics().map(([u,d])=>[u.fsPath,d.map(x=>x.message)])));
   assert.equal(problem.message,"onShown: Broken on purpose");
   assert.equal(problem.range.start.line,5);
-  console.log("Runtime error reported in Problems and a native dialog; app kept running");
+  const typo=vscode.languages.getDiagnostics(source).find(d=>d.message.includes("Unknown override label_Clik"));
+  assert(typo && typo.severity===vscode.DiagnosticSeverity.Warning && typo.range.start.line===7,"Expected a located typo warning");
+  console.log("Runtime error and override typo reported in Problems; app kept running");
   console.log("CuteForms VSIX integration passed");
 };

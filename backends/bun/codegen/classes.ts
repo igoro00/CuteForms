@@ -90,8 +90,11 @@ export function candidates(model: FormClass, binding: Binding) {
 
 // Only add links explicitly declared in source. Never prune the author's
 // bindings: deleting a method or an external rename requires explicit repair.
-export function discover(project: Project, model: FormClass): Project {
+// Unknown overrides and events are reported, not fatal: such a method is never
+// called, so the rest of the form still runs. Strict tools reject them.
+export function discover(project: Project, model: FormClass) {
   const bindings = [...project.bindings];
+  const problems: {message: string; node: ts.Node}[] = [];
   const result = {...project, bindings};
   for (const w of project.widgets.slice(1)) {
     if (reserved.has(w.name) || model.members.has(w.name))
@@ -102,15 +105,15 @@ export function discover(project: Project, model: FormClass): Project {
     const binding = {widget:w.name, signal, handler:"Main." + name};
     if (candidates(model,binding).length) bindings.push(binding);
   }
-  for (const { widget, event } of model.decorated) {
+  for (const { widget, event, method } of model.decorated) {
     if (!bindings.some(b => b.widget === widget && b.signal.split("(")[0] === event))
-      throw Error(`Unknown event ${widget}.${event} in src/Main.ts. Check the control name and signal.`);
+      problems.push({node: method.name, message: `Unknown event ${widget}.${event}. Check the control name and signal.`});
   }
-  for (const name of model.overrides.keys()) {
+  for (const [name, method] of model.overrides) {
     if (!lifecycle.includes(name) && !bindings.some(b => b.handler === "Main." + name))
-      throw Error(`Unknown override ${name}. Use @events.control.signal for a custom method name.`);
+      problems.push({node: method.name, message: `Unknown override ${name}. Use @events.control.signal for a custom method name.`});
   }
-  return result;
+  return {project: result, problems};
 }
 
 export function appendOverride(project: Project, widget: string, signal: string, model: FormClass, restore?: string) {

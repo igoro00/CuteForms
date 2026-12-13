@@ -7,7 +7,12 @@ export type BindingIssue = {
   binding: Binding;
   kind: "orphan" | "signal" | "missing" | "signature" | "conflict";
   message: string;
+  at?: SourceLocation;
 };
+/** Zero-based UTF-16 position in a project source file. */
+export type SourceLocation = { file: string; line: number; column: number };
+/** A problem in user code that does not affect any binding. */
+export type CodeIssue = { message: string; at: SourceLocation };
 export type Project = {
   root: string;
   name: string;

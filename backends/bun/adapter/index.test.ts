@@ -2,7 +2,7 @@ import { test, afterEach, expect } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ensureHandler, generate, prepareRename, renameWidget, syncFormTypes, validate } from "../../../packages/core/index.ts";
+import { ensureHandler, generate, position, prepareRename, prepareRun, renameWidget, syncFormTypes, validate } from "../../../packages/core/index.ts";
 import { mainSource } from "../codegen/classes.ts";
 import { entrySource } from "./index.ts";
 
@@ -165,6 +165,14 @@ test("class forms: override stubs, typed decorators, conflicts and this-referenc
   expect(() => validate(root)).toThrow(/Unknown event missing.clicked/);
   write("src/Main.ts", renamed.replace("btnRun_Click", "btnRun_Clik"));
   expect(() => validate(root)).toThrow(/Unknown override btnRun_Clik/);
+  // Run still works: the typo is a located warning and only btnRun is disabled.
+  const typo = read("src/Main.ts");
+  const lines = typo.slice(0, typo.indexOf("btnRun_Clik")).split("\n");
+  const run = prepareRun(root);
+  expect(run.warnings.map(w => position(w.at) + w.message)).toEqual([
+    `${join(root, "src/Main.ts")}:${lines.length}:${lines.at(-1)!.length + 1}: Unknown override btnRun_Clik. Use @events.control.signal for a custom method name.`]);
+  expect(run.issues.map(i => [i.kind, i.binding.widget, i.at!.line])).toEqual([["missing", "btnRun", 2]]);
+  expect(run.project.bindings.map(b => b.widget)).toEqual(["query"]);
   write("src/Main.ts", renamed.replace("filterRows", "body"));
   expect(() => validate(root)).toThrow(/conflicts with a form member/);
   // Renaming a control renames its default-named override and calls to it.

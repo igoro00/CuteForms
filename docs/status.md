@@ -2,6 +2,12 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Located warnings instead of blocked runs (2026-12-13)
+
+A typo in an override name (`btnRun_Clik`) or a decorator for an unknown control used to stop `qtf run` and the designer entirely. Now they are warnings with a source position: Run continues (the method is simply never called), the designer lists them, and `validate`, `generate` and `publish` still reject them. Every binding problem also carries a position (the handler, or the form class if the handler is gone). The designer marks these in `src/Main.ts`, and `qtf run` prints `file:line:col: warning: ...`, which the `$cuteforms` problem matcher turns into Problems entries. A control named like a class member remains a hard error, since it would break `this.<control>`.
+
+- PASS: `bun run test` (31; class test asserts the exact typo position and that only the affected event is disabled), installed VSIX on VS Code 1.100.3 and 1.150.0 (typo override plus throwing `onShown`: app runs, Problems shows the error at line 6 and the warning at line 8), Reader E2E (9.419 s), `tests/integration/linux.py` (located "event disabled" warnings).
+
 ## Runtime errors and Publish in VS Code (2026-12-13)
 
 An exception in a handler, lifecycle method, timer or unawaited promise no longer only goes to stderr. The SDK logs `file:line:col: error: method: message` pointing at the first frame in user code, then the stack, and shows a native error dialog. The app keeps running. A broken session with the host is still fatal (exit 1). Run tasks use a `$cuteforms` problem matcher, so errors appear in Problems and link to the line. Published builds are minified, so the dialog and log show the message without a source location. **CuteForms: Publish for Linux x64** (also a designer button) runs `qtf publish` as a task and offers to reveal the output.

@@ -56,6 +56,8 @@ TypeScript checks the control, the signal and the parameter types. Keep one hand
 
 If a handler throws, the app shows the message in a native error dialog and keeps running. During **Run** the error also appears in VS Code's **Problems** view, linked to the line in `src/Main.ts`; the full stack is in the CuteForms terminal.
 
+Mistakes in `src/Main.ts` that only affect one event, such as an `override` with a misspelled name, a decorator for a missing control or a deleted handler, are shown as warnings at the method (in the designer, in Problems during Run and as `file:line:col: warning:` from `qtf run`). The rest of the form keeps working. Fix them before publishing.
+
 ### Window events
 
 Override any of `onLoad()` (before the window appears), `onShown()`, `onResize(width, height)`, `onClosing()` and `onClosed()`. Return `false` from `onClosing()` to keep the window open. `this.close()` asks `onClosing()` first.

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { generate, loadProject, prepareRun, readProject } from "../core/index.ts";
+import { generate, loadProject, position, prepareRun, readProject } from "../core/index.ts";
 
 import {
   accessSync, constants, closeSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
@@ -85,8 +85,9 @@ export function launch(root: string, command: "run" | "preview") {
     run(executable(preview), [project.ui], dirname(preview));
     return { project: project.name };
   }
-  const { project, issues } = prepareRun(root);
-  for (const issue of issues) console.error("qtf: event disabled:", issue.message);
+  const { project, issues, warnings } = prepareRun(root);
+  for (const issue of issues) console.error(position(issue.at) + "warning: event disabled: " + issue.message);
+  for (const warning of warnings) console.error(position(warning.at) + "warning: " + warning.message);
   // Both the host and generated registry must see precisely the active set.
   // Never replace the author's events file to launch a development session.
   const temp = issues.length ? mkdtempSync(join(tmpdir(), "cuteforms-run-")) : undefined;
