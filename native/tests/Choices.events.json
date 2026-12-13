@@ -3,6 +3,7 @@
   "form": "Choices.ui",
   "bindings": [
     {"widget":"pick", "signal":"currentIndexChanged(int)", "handler":"Choices.pick_CurrentIndexChanged"},
-    {"widget":"count", "signal":"valueChanged(int)", "handler":"Choices.count_ValueChanged"}
+    {"widget":"count", "signal":"valueChanged(int)", "handler":"Choices.count_ValueChanged"},
+    {"widget":"rows", "signal":"currentRowChanged(int)", "handler":"Choices.rows_CurrentRowChanged"}
   ]
 }

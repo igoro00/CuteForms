@@ -2,6 +2,12 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## ListWidget and save dialogs (2026-12-13)
+
+`QListWidget` (items, `currentRow`, `currentRowChanged(int)`) follows the combo box path through XML, designer, host, preview, SDK and protocol. `dialog.saveFile(title, name?, filter?)` returns the chosen path or null; Qt confirms overwriting and the app writes the file. `openFile` accepts an optional name filter.
+
+- PASS: `bun run test` (32), CTest 2/2 (`currentRow` restored after items as Designer saves them, row signals on selection and on clearing), `tests/protocol/test_host.py` 7/7 (save dialog opens with a suggested name and is cancelled; invalid `name` rejected), `tests/integration/linux.py` (save dialog cancelled, list items and row set with `rows_CurrentRowChanged` dispatched, in source, degraded and isolated published runs), installed VSIX on VS Code 1.100.3 and 1.150.0 (list dragged from the toolbox, three default items saved), Reader E2E (9.19 s), Designer round trip, Wayland test.
+
 ## ComboBox, SpinBox and ProgressBar (2026-12-13)
 
 Three new toolbox controls across the whole stack: registry, Designer XML (`<number>` properties, `<item>` entries; a range added later is inserted before `value` so Qt does not clamp it), designer canvas and inspector (multi-line items), typed SDK members, `currentIndexChanged(int)` and `valueChanged(int)` handlers and decorators, native host bridges and property access, safe preview renderer, wire v1 schema (integer and string-array values) and spec.

@@ -134,7 +134,7 @@ function patch(value:unknown):Partial<Widget> {
   for (const [k,v] of Object.entries(value)) {
     if (k === "text" && typeof v === "string" && v.length <= 65536) continue;
     if (["enabled","visible","checked"].includes(k) && typeof v === "boolean") continue;
-    if (["value","minimum","maximum","currentIndex"].includes(k) && Number.isInteger(v)) continue;
+    if (["value","minimum","maximum","currentIndex","currentRow"].includes(k) && Number.isInteger(v)) continue;
     if (k === "items" && Array.isArray(v) && v.every(i => typeof i === "string")) continue;
     if (["x","y","width","height"].includes(k) && Number.isSafeInteger(v) && Math.abs(v)<=32767) continue;
     throw Error("Unsupported widget property " + k);

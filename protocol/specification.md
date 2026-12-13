@@ -6,8 +6,8 @@ Backend stdout and stdin carry JSON-RPC 2.0 objects, LF-delimited UTF-8 (1 MiB m
 Backend sends requests in order, waiting for each startup response:
 1. initialize {"version":1} -> {"version":1,"capabilities":["widgets","dialogs","messageBox"]}. Ignore unknown capabilities.
 2. form.open {"formId":"main-1"} -> null (registry already ready)
-3. widget.get or widget.set {"formId":"main-1","widget":"btnRun","property":"text"} with additional "value" for set -> current value for get, null for set. enabled, visible bool on all controls; checked bool on QCheckBox; text string on QPushButton, QLineEdit, QTextEdit (plain text), QLabel and QCheckBox; minimum, maximum, value integers on QSpinBox and QProgressBar (Qt clamps value into the range); currentIndex integer (-1 for none) and items array of strings on QComboBox. Setting items replaces all entries. A non-integer number, a non-string item or an unsupported property for that class is invalid (-32602).
-4. dialog.openFile {"title":"..."} -> string path or null, dialog.message {"title":"...","text":"..."} -> null.
+3. widget.get or widget.set {"formId":"main-1","widget":"btnRun","property":"text"} with additional "value" for set -> current value for get, null for set. enabled, visible bool on all controls; checked bool on QCheckBox; text string on QPushButton, QLineEdit, QTextEdit (plain text), QLabel and QCheckBox; minimum, maximum, value integers on QSpinBox and QProgressBar (Qt clamps value into the range); currentIndex integer (-1 for none) and items array of strings on QComboBox; currentRow integer (-1 for none) and items on QListWidget. Setting items replaces all entries. A non-integer number, a non-string item or an unsupported property for that class is invalid (-32602).
+4. dialog.openFile {"title":"...","filter"?:"Text files (*.txt)"} -> string path or null, dialog.saveFile {"title":"...","name"?:"report.txt","filter"?:"..."} -> chosen path or null (the host confirms overwriting; the backend writes the file), dialog.message {"title":"...","text":"..."} -> null.
 5. form.close {"formId":"main-1"} or app.quit {} -> null then EOF. User window close also closes input. Child exits on EOF, host enforces finite termination grace.
 
 With the optional `messageBox` capability, `dialog.message` also accepts `kind`. For `information`, `warning` or `error`, the result is `"ok"` on acknowledgement. For `question`, the buttons return `"yes"`, `"no"` or `"cancel"` (also the default, Escape and window close). Messages use plain text. An unknown kind is invalid (-32602). Omit `kind` to retain the original null result. Do not send a kind to an older host: it may silently ignore the field.
@@ -39,7 +39,7 @@ Example successful response:
 {"jsonrpc":"2.0","id":42,"result":null}
 ```
 
-Signals: QPushButton clicked(bool), QLineEdit textChanged(QString), QTextEdit textChanged(), QCheckBox toggled(bool), QComboBox currentIndexChanged(int), QSpinBox valueChanged(int), QLabel and QProgressBar none. JSON positional args are boolean, string or integer as indicated. Signals also fire for changes made through widget.set. No enums, geometry or other complex values.
+Signals: QPushButton clicked(bool), QLineEdit textChanged(QString), QTextEdit textChanged(), QCheckBox toggled(bool), QComboBox currentIndexChanged(int), QSpinBox valueChanged(int), QListWidget currentRowChanged(int), QLabel and QProgressBar none. JSON positional args are boolean, string or integer as indicated. Signals also fire for changes made through widget.set. No enums, geometry or other complex values.
 
 ## Peer implementation notes
 

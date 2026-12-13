@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTextEdit>
 #include <QXmlStreamReader>
@@ -66,14 +67,15 @@ class Preview {
                 if (!size.isValid()) xml.raiseError("Incomplete window size constraint");
                 else if (minimum) widget->setMinimumSize(size);
                 else widget->setMaximumSize(size);
-            } else if (type == u"number" && (key == "value" || key == "minimum" || key == "maximum" || key == "currentIndex")) {
+            } else if (type == u"number" && (key == "value" || key == "minimum" || key == "maximum" || key == "currentIndex" || key == "currentRow")) {
                 bool ok;
                 const int n = xml.readElementText().toInt(&ok);
                 if (!ok) {
                     xml.raiseError("Invalid number");
                     return;
                 }
-                if (key == "currentIndex" && qobject_cast<QComboBox *>(widget))
+                if ((key == "currentIndex" && qobject_cast<QComboBox *>(widget)) ||
+                    (key == "currentRow" && qobject_cast<QListWidget *>(widget)))
                     pendingIndex = n; // Items follow the properties; select afterwards.
                 else if (qobject_cast<QSpinBox *>(widget) || qobject_cast<QProgressBar *>(widget))
                     widget->setProperty(key.toLatin1(), n);
@@ -93,7 +95,7 @@ class Preview {
     }
 
     // <item><property name="text"><string>..</string></property></item>
-    void item(QComboBox *combo) {
+    void item(QWidget *owner) {
         QString text;
         while (xml.readNextStartElement()) {
             if (xml.name() == u"property" && xml.attributes().value("name") == u"text")
@@ -102,7 +104,8 @@ class Preview {
                     else xml.skipCurrentElement();
             else xml.skipCurrentElement();
         }
-        if (combo->count() < 10000) combo->addItem(text);
+        if (auto combo = qobject_cast<QComboBox *>(owner); combo && combo->count() < 10000) combo->addItem(text);
+        if (auto list = qobject_cast<QListWidget *>(owner); list && list->count() < 10000) list->addItem(text);
     }
 
     void add(QWidget *parent, int depth) {
@@ -120,6 +123,7 @@ class Preview {
         else if (parent && type == u"QComboBox") w = new QComboBox(parent);
         else if (parent && type == u"QSpinBox") w = new QSpinBox(parent);
         else if (parent && type == u"QProgressBar") w = new QProgressBar(parent);
+        else if (parent && type == u"QListWidget") w = new QListWidget(parent);
         else if (parent && type == u"QLabel") {
             auto label = new QLabel(parent);
             label->setTextFormat(Qt::PlainText);
@@ -135,11 +139,12 @@ class Preview {
         while (xml.readNextStartElement()) {
             if (xml.name() == u"property") property(w);
             else if (xml.name() == u"widget") add(w, depth + 1);
-            else if (xml.name() == u"item" && qobject_cast<QComboBox *>(w)) item(qobject_cast<QComboBox *>(w));
+            else if (xml.name() == u"item" && (qobject_cast<QComboBox *>(w) || qobject_cast<QListWidget *>(w))) item(w);
             else if (xml.name() == u"layout") xml.raiseError("Preview requires absolute positions, use Qt Designer");
             else xml.skipCurrentElement();
         }
         if (auto combo = qobject_cast<QComboBox *>(w); combo && pendingIndex > -2) combo->setCurrentIndex(pendingIndex);
+        if (auto list = qobject_cast<QListWidget *>(w); list && pendingIndex > -2) list->setCurrentRow(pendingIndex);
     }
 
 public:

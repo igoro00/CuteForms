@@ -50,6 +50,8 @@ export function control(widget: string) {
     setMaximum: (value: number) => set("maximum", value),
     getCurrentIndex: () => get<number>("currentIndex"),
     setCurrentIndex: (value: number) => set("currentIndex", value),
+    getCurrentRow: () => get<number>("currentRow"),
+    setCurrentRow: (value: number) => set("currentRow", value),
     getItems: () => get<string[]>("items"),
     setItems: (value: readonly string[]) => set("items", [...value]),
   };
@@ -66,7 +68,11 @@ function messageBox<T extends string>(kind: string, choices: readonly T[]) {
 }
 
 export const dialog = {
-  openFile: (title = "Open") => rpc<string | null>("dialog.openFile", { title }),
+  /** filter e.g. "Text files (*.txt);;All files (*)" */
+  openFile: (title = "Open", filter?: string) => rpc<string | null>("dialog.openFile", filter ? { title, filter } : { title }),
+  /** name: suggested file name or path. Qt asks before overwriting. */
+  saveFile: (title = "Save", name = "", filter?: string) =>
+    rpc<string | null>("dialog.saveFile", filter ? { title, name, filter } : { title, name }),
   message: (title: string, text: string) => rpc<void>("dialog.message", { title, text }),
   information: messageBox("information", ["ok"]),
   warning: messageBox("warning", ["ok"]),

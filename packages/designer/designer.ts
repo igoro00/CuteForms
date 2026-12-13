@@ -141,6 +141,7 @@ function select(name:string) {
 function label(w:Widget) {
   if (w.className === "QCheckBox") return (w.checked ? "☑ " : "☐ ") + w.text;
   if (w.className === "QComboBox") return w.items[w.currentIndex] ?? "";
+  if (w.className === "QListWidget") return w.items.map((item, i) => (i === w.currentRow ? "▸ " : "  ") + item).join("\n");
   if (w.className === "QSpinBox") return String(w.value);
   if (w.className === "QProgressBar") return Math.round(100 * (w.value - w.minimum) / Math.max(1, w.maximum - w.minimum)) + "%";
   return w.text;

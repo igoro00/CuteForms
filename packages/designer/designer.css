@@ -37,6 +37,7 @@ footer,#issues:not(:empty) { padding:6px 12px;background:var(--vscode-editorWidg
 .QPushButton,.QLineEdit,.QTextEdit { background:white;border:1px solid #aeb6bf;padding:3px 6px;border-radius:3px }
 .QPushButton { background:linear-gradient(#fff,#e4e6ea);justify-content:center }
 .QTextEdit { align-items:flex-start }
+.QListWidget { background:white;border:1px solid #aeb6bf;padding:2px 4px;align-items:flex-start;line-height:1.5 }
 .QComboBox,.QSpinBox { background:white;border:1px solid #aeb6bf;padding:3px 6px;border-radius:3px;justify-content:space-between }
 .QComboBox::after { content:"▾" }
 .QSpinBox::after { content:"⇕" }

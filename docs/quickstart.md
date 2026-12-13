@@ -59,8 +59,9 @@ TypeScript checks the control, the signal and the parameter types. Keep one hand
 | ComboBox | `getItems()`, `setItems([...])`, `getCurrentIndex()`, `setCurrentIndex(i)` | `name_CurrentIndexChanged(index: number)` |
 | SpinBox | `getValue()`, `setValue(n)`, `getMinimum()`/`setMinimum`, `getMaximum()`/`setMaximum` | `name_ValueChanged(value: number)` |
 | ProgressBar | same value and range methods as SpinBox | none |
+| ListWidget | `getItems()`, `setItems([...])`, `getCurrentRow()`, `setCurrentRow(i)` (-1 = none) | `name_CurrentRowChanged(row: number)` |
 
-All controls also have `getEnabled`/`setEnabled` and `getVisible`/`setVisible`. Edit combo box items in the inspector, one per line; press Ctrl+Enter or leave the field to apply. Values outside the range are clamped by Qt. Setting values from code also fires the control's event.
+Edit list and combo box items the same way. All controls also have `getEnabled`/`setEnabled` and `getVisible`/`setVisible`. Edit combo box items in the inspector, one per line; press Ctrl+Enter or leave the field to apply. Values outside the range are clamped by Qt. Setting values from code also fires the control's event.
 
 ### Errors
 
@@ -83,7 +84,14 @@ const answer = await this.dialog.question("Reader", "Clear the output?");
 if (answer === "yes") await this.output.setText("");
 ```
 
-`question` returns `"yes"`, `"no"` or `"cancel"` (also Escape or close). `information`, `warning` and `error` take the same two strings and return `"ok"`. `dialog.message` remains available for a plain message. For an older project, reopen the form to refresh the SDK and use the updated host.
+To save a file, ask for the path, then write it with Bun:
+
+```ts
+const path = await this.dialog.saveFile("Export", "report.txt", "Text files (*.txt)");
+if (path) await Bun.write(path, await this.output.getText());
+```
+
+`saveFile` returns `null` when cancelled and asks before overwriting. `openFile(title, filter)` accepts the same kind of filter. `question` returns `"yes"`, `"no"` or `"cancel"` (also Escape or close). `information`, `warning` and `error` take the same two strings and return `"ok"`. `dialog.message` remains available for a plain message. For an older project, reopen the form to refresh the SDK and use the updated host.
 
 ## 4. Refine and publish
 

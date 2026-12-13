@@ -105,12 +105,20 @@ class Host : public QObject {
             reply();
             return stop();
         }
-        if (method == "dialog.openFile" || method == "dialog.message") {
+        if (method == "dialog.openFile" || method == "dialog.saveFile" || method == "dialog.message") {
             if (dialog || !form.window() || !p["title"].isString()) return error();
             auto title = p["title"].toString();
-            if (method == "dialog.openFile") {
+            if (method != "dialog.message") {
+                if ((p.contains("filter") && !p["filter"].isString()) || (p.contains("name") && !p["name"].isString()))
+                    return error();
                 auto *picker = new QFileDialog(form.window(), title);
-                picker->setFileMode(QFileDialog::ExistingFile);
+                if (method == "dialog.saveFile") {
+                    // Qt asks before overwriting an existing file.
+                    picker->setAcceptMode(QFileDialog::AcceptSave);
+                    picker->setFileMode(QFileDialog::AnyFile);
+                    picker->selectFile(p["name"].toString());
+                } else picker->setFileMode(QFileDialog::ExistingFile);
+                if (p.contains("filter")) picker->setNameFilter(p["filter"].toString());
                 connect(picker, &QDialog::finished, this, [picker, reply](int result) {
                     if (result == QDialog::Accepted) reply(picker->selectedFiles().value(0));
                     else reply();

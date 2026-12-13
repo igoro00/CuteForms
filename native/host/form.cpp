@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSet>
 #include <QTextEdit>
@@ -30,7 +31,7 @@ public:
         // Only .ui declarations are addressable, never Qt's internal children.
         if (type == "QPushButton" || type == "QCheckBox" || type == "QTextEdit" ||
             type == "QLabel" || type == "QLineEdit" || type == "QComboBox" ||
-            type == "QSpinBox" || type == "QProgressBar")
+            type == "QSpinBox" || type == "QProgressBar" || type == "QListWidget")
             controls.insert(name, w);
         return w;
     }
@@ -52,6 +53,8 @@ bool bindSignal(QWidget *widget, const QJsonObject &binding, const Form::Dispatc
         QObject::connect(area, &QTextEdit::textChanged, area, [notify] { notify({}); });
     else if (auto combo = qobject_cast<QComboBox *>(widget); combo && signal == "currentIndexChanged(int)")
         QObject::connect(combo, &QComboBox::currentIndexChanged, combo, [notify](int i) { notify({i}); });
+    else if (auto list = qobject_cast<QListWidget *>(widget); list && signal == "currentRowChanged(int)")
+        QObject::connect(list, &QListWidget::currentRowChanged, list, [notify](int row) { notify({row}); });
     else if (auto spin = qobject_cast<QSpinBox *>(widget); spin && signal == "valueChanged(int)")
         QObject::connect(spin, &QSpinBox::valueChanged, spin, [notify](int v) { notify({v}); });
     else return false;
@@ -92,18 +95,21 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
     auto value = p["value"];
     if (!widget) return QJsonValue::Undefined;
     const auto combo = qobject_cast<QComboBox *>(widget);
+    const auto list = qobject_cast<QListWidget *>(widget);
     const bool ranged = qobject_cast<QSpinBox *>(widget) || qobject_cast<QProgressBar *>(widget);
-    if ((ranged && (key == "value" || key == "minimum" || key == "maximum")) || (combo && key == "currentIndex")) {
+    if ((ranged && (key == "value" || key == "minimum" || key == "maximum")) || (combo && key == "currentIndex") ||
+        (list && key == "currentRow")) {
         // Integers only: reject fractions and values outside int.
         const double n = value.toDouble();
         if (write && (!value.isDouble() || n != std::trunc(n) || std::abs(n) > 2147483647))
             return QJsonValue::Undefined;
         if (!write) return widget->property(key.toLatin1()).toInt();
         widget->setProperty(key.toLatin1(), int(n));
-    } else if (combo && key == "items") {
+    } else if ((combo || list) && key == "items") {
         if (!write) {
             QJsonArray items;
-            for (int i = 0; i < combo->count(); ++i) items.append(combo->itemText(i));
+            for (int i = 0; i < (combo ? combo->count() : list->count()); ++i)
+                items.append(combo ? combo->itemText(i) : list->item(i)->text());
             return items;
         }
         QStringList items;
@@ -112,9 +118,14 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
             items << item.toString();
         }
         if (!value.isArray()) return QJsonValue::Undefined;
-        combo->clear();
-        combo->addItems(items);
-    } else if (key == "text" && (combo || ranged)) {
+        if (combo) {
+            combo->clear();
+            combo->addItems(items);
+        } else {
+            list->clear();
+            list->addItems(items);
+        }
+    } else if (key == "text" && (combo || list || ranged)) {
         return QJsonValue::Undefined;
     } else if (key == "text") {
         if (write && !value.isString()) return QJsonValue::Undefined;

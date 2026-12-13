@@ -18,7 +18,15 @@
             "pattern": "^[a-zA-Z_]\\w*$"
           },
           "signal": {
-            "enum": ["clicked(bool)", "textChanged(QString)", "textChanged()", "toggled(bool)", "currentIndexChanged(int)", "valueChanged(int)"]
+            "enum": [
+              "clicked(bool)",
+              "textChanged(QString)",
+              "textChanged()",
+              "toggled(bool)",
+              "currentIndexChanged(int)",
+              "valueChanged(int)",
+              "currentRowChanged(int)"
+            ]
           },
           "handler": {
             "type": "string",

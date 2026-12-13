@@ -10,3 +10,4 @@
 {"jsonrpc":"2.0","id":4,"method":"form.cancelClose","params":{"formId":"main-1"}}
 {"jsonrpc":"2.0","method":"event.dispatch","params":{"formId":"main-1","widget":"count","signal":"valueChanged(int)","handler":"Main.count_ValueChanged","args":[42]}}
 {"jsonrpc":"2.0","id":44,"method":"widget.set","params":{"formId":"main-1","widget":"pick","property":"items","value":["Jeden","Dwa"]}}
+{"jsonrpc":"2.0","id":45,"method":"dialog.saveFile","params":{"title":"Export","name":"report.txt","filter":"Text files (*.txt)"}}

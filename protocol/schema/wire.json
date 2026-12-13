@@ -86,7 +86,11 @@
           "maximum": 2147483647
         },
         "method": {
-          "enum": ["form.close", "form.show", "form.cancelClose"]
+          "enum": [
+            "form.close",
+            "form.show",
+            "form.cancelClose"
+          ]
         },
         "params": {
           "type": "object",
@@ -163,7 +167,18 @@
               "pattern": "^[a-zA-Z_]\\w*$"
             },
             "property": {
-              "enum": ["enabled", "visible", "text", "checked", "value", "minimum", "maximum", "currentIndex", "items"]
+              "enum": [
+                "enabled",
+                "visible",
+                "text",
+                "checked",
+                "value",
+                "minimum",
+                "maximum",
+                "currentIndex",
+                "items",
+                "currentRow"
+              ]
             }
           },
           "required": [
@@ -207,9 +222,36 @@
               "pattern": "^[a-zA-Z_]\\w*$"
             },
             "property": {
-              "enum": ["enabled", "visible", "text", "checked", "value", "minimum", "maximum", "currentIndex", "items"]
+              "enum": [
+                "enabled",
+                "visible",
+                "text",
+                "checked",
+                "value",
+                "minimum",
+                "maximum",
+                "currentIndex",
+                "items",
+                "currentRow"
+              ]
             },
-            "value": {"anyOf": [{"type": ["boolean", "string", "integer"]}, {"type": "array", "items": {"type": "string"}}]}
+            "value": {
+              "anyOf": [
+                {
+                  "type": [
+                    "boolean",
+                    "string",
+                    "integer"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
           },
           "required": [
             "formId",
@@ -252,7 +294,12 @@
               "type": "string"
             },
             "kind": {
-              "enum": ["information", "warning", "error", "question"]
+              "enum": [
+                "information",
+                "warning",
+                "error",
+                "question"
+              ]
             }
           },
           "required": [
@@ -289,6 +336,9 @@
           "properties": {
             "title": {
               "type": "string"
+            },
+            "filter": {
+              "type": "string"
             }
           },
           "required": [
@@ -307,30 +357,68 @@
     },
     {
       "type": "object",
-      "required": ["jsonrpc", "method", "params"],
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
       "additionalProperties": false,
       "properties": {
-        "jsonrpc": {"const": "2.0"},
-        "method": {"const": "form.closing"},
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "form.closing"
+        },
         "params": {
-          "type": "object", "required": ["formId"], "additionalProperties": false,
-          "properties": {"formId": {"const": "main-1"}}
+          "type": "object",
+          "required": [
+            "formId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "formId": {
+              "const": "main-1"
+            }
+          }
         }
       }
     },
     {
       "type": "object",
-      "required": ["jsonrpc", "method", "params"],
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
       "additionalProperties": false,
       "properties": {
-        "jsonrpc": {"const": "2.0"},
-        "method": {"const": "form.resized"},
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "form.resized"
+        },
         "params": {
-          "type": "object", "required": ["formId", "width", "height"], "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "formId",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false,
           "properties": {
-            "formId": {"const": "main-1"},
-            "width": {"type": "integer","minimum": 0},
-            "height": {"type": "integer","minimum": 0}
+            "formId": {
+              "const": "main-1"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         }
       }
@@ -348,8 +436,19 @@
         },
         "result": {
           "anyOf": [
-            {"type": ["boolean", "string", "integer"]},
-            {"type": "array", "items": {"type": "string"}},
+            {
+              "type": [
+                "boolean",
+                "string",
+                "integer"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             {
               "type": "null"
             },
@@ -437,7 +536,15 @@
               "pattern": "^[a-zA-Z_]\\w*$"
             },
             "signal": {
-              "enum": ["clicked(bool)", "textChanged(QString)", "textChanged()", "toggled(bool)", "currentIndexChanged(int)", "valueChanged(int)"]
+              "enum": [
+                "clicked(bool)",
+                "textChanged(QString)",
+                "textChanged()",
+                "toggled(bool)",
+                "currentIndexChanged(int)",
+                "valueChanged(int)",
+                "currentRowChanged(int)"
+              ]
             },
             "handler": {
               "type": "string",
@@ -447,7 +554,11 @@
               "type": "array",
               "maxItems": 1,
               "items": {
-                "type": ["boolean", "string", "integer"]
+                "type": [
+                  "boolean",
+                  "string",
+                  "integer"
+                ]
               }
             }
           },
@@ -463,6 +574,47 @@
       },
       "required": [
         "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "method": {
+          "const": "dialog.saveFile"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "filter": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
         "method",
         "params"
       ],

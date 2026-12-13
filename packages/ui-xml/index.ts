@@ -25,6 +25,7 @@ export type Widget = {
   minimum: number;
   maximum: number;
   currentIndex: number;
+  currentRow: number;
   items: string[];
   editable: boolean;
   window?: WindowProperties;
@@ -43,7 +44,7 @@ type Metadata = {
 // How each supported property is stored in Qt Designer XML.
 export const propertyTypes: Record<string, "string" | "bool" | "number" | "items"> = {
   text: "string", enabled: "bool", visible: "bool", checked: "bool",
-  minimum: "number", maximum: "number", value: "number", currentIndex: "number", items: "items",
+  minimum: "number", maximum: "number", value: "number", currentIndex: "number", currentRow: "number", items: "items",
 };
 
 const common = ["enabled", "visible", "text"];
@@ -61,13 +62,15 @@ export const registry: Record<string, Metadata> = Object.assign(Object.create(nu
     properties: range, defaults: { minimum: 0, maximum: 99, value: 0 } },
   QProgressBar: { width: 200, height: 24, text: "", signal: null, params: [], properties: range,
     defaults: { minimum: 0, maximum: 100, value: 0 } },
+  QListWidget: { width: 200, height: 120, text: "", signal: "currentRowChanged(int)", params: ["row: number"],
+    properties: ["enabled", "visible", "items", "currentRow"], defaults: { items: ["Item 1", "Item 2", "Item 3"] } },
 });
 
 export function newWidget(className: string, name: string, x: number, y: number): Widget {
   const meta = registry[className];
   if (!meta) throw Error("Unsupported control");
   return { name, className, x, y, width: meta.width, height: meta.height, text: meta.text, editable: true,
-    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, items: [],
+    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [],
     ...meta.defaults };
 }
 
@@ -156,7 +159,8 @@ function parse(xml: string) {
       text: property(node, textKey(className))?.children.find(c => c.tag === "string")?.text ?? "",
       enabled: flag("enabled", true), visible: flag("visible", true), checked: flag("checked", false),
       minimum: int("minimum", 0), maximum: int("maximum", className === "QProgressBar" ? 100 : 99),
-      value: int("value", 0), currentIndex: int("currentIndex", items.length ? 0 : -1), items,
+      value: int("value", 0), currentIndex: int("currentIndex", className === "QComboBox" && items.length ? 0 : -1),
+      currentRow: int("currentRow", -1), items,
     };
     if (node === root && absolute) {
       const size = (propertyName: string, key: string, fallback: number) => {

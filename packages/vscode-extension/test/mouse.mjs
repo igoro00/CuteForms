@@ -59,7 +59,7 @@ try{
    await mouse.move(x,y);await mouse.down();await mouse.move(x+24,y-36,{steps:10});await mouse.up();
  }else if(process.argv[2]==="choices"){
    let y=260;
-   for(const tool of ["QComboBox","QSpinBox","QProgressBar"]){
+   for(const tool of ["QComboBox","QSpinBox","QProgressBar","QListWidget"]){
      await mouse.move(...await point("[data-tool="+tool+"]"));await mouse.down();
      await mouse.move(...await point("#canvas",300,y),{steps:16});await mouse.up();
      await delay(300);

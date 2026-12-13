@@ -48,7 +48,9 @@ test("toolbox widgets support typed edits and XML text", () => {
   text = updateWidget(text, "myQComboBox2", { items: ["Jeden", "A & <B>", ""], currentIndex: 1 });
   expect(parseUi(text).find(w => w.name === "myQComboBox2")).toMatchObject({ items: ["Jeden", "A & <B>", ""], currentIndex: 1 });
   text = updateWidget(text, "myQComboBox2", { items: ["Only"] });
-  expect(text.match(/<item>/g)).toHaveLength(1);
+  expect(parseUi(text).find(w => w.name === "myQComboBox2")!.items).toEqual(["Only"]);
+  expect(parseUi(text).find(w => w.name === "myQListWidget2")!.items).toEqual(["Item 1", "Item 2", "Item 3"]);
+  expect(text.match(/<item>/g)).toHaveLength(4);
   expect(() => updateWidget(text, "myQComboBox2", { items: [1 as unknown as string] })).toThrow(/items/);
   expect(parseUi(deleteWidget(text, "myQComboBox2")).some(w => w.name === "myQComboBox2")).toBe(false);
   // Numbers are integers; a range added later lands before the value so Qt does not clamp it.

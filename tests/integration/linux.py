@@ -24,6 +24,8 @@ CALLBACK = '''
   const title = await Bun.file(dir + "/input").text();
   const choice = await this.dialog.question("Confirm Smoke", title);
   if (choice !== "cancel") throw Error("Unexpected dialog result: " + choice);
+  const target = await this.dialog.saveFile("Save Smoke", "out.txt", "Text files (*.txt)");
+  if (target !== null) throw Error("Expected a cancelled save dialog: " + target);
   await Bun.sleep(100);
   await this.btnRun.setText(title);
   await Bun.write(dir + "/result", await this.btnRun.getText());
@@ -31,8 +33,10 @@ CALLBACK = '''
   await this.pick.setCurrentIndex(1);
   await this.count.setValue(42);
   await this.progress.setValue(await this.count.getValue());
+  await this.rows.setItems(["Jeden", title]);
+  await this.rows.setCurrentRow(1);
   await Bun.write(dir + "/choices", JSON.stringify([await this.pick.getItems(),
-    await this.pick.getCurrentIndex(), await this.progress.getValue()]));
+    await this.pick.getCurrentIndex(), await this.progress.getValue(), await this.rows.getItems()]));
   await Bun.write(dir + "/pid", String(process.pid));
 '''
 # Lifecycle: load before show, and veto the first user close.
@@ -40,6 +44,9 @@ MEMBERS = '''
   private closeAttempts = 0;
   override async onLoad() {
     await Bun.write(process.env.QTF_PROBE! + "/loaded", "1");
+  }
+  override async rows_CurrentRowChanged(row: number) {
+    await Bun.write(process.env.QTF_PROBE! + "/row", String(row));
   }
   override async count_ValueChanged(value: number) {
     await Bun.write(process.env.QTF_PROBE! + "/count", String(value));
@@ -122,6 +129,10 @@ def exercise(command, cwd, probe, xy, local=False):
                 ["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Confirm Smoke$"],
                 text=True, timeout=6).splitlines()[0]
             subprocess.run(["xdotool", "windowfocus", question, "key", "Escape"], timeout=3, check=True)
+            save = subprocess.check_output(
+                ["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Save Smoke$"],
+                text=True, timeout=6).splitlines()[0]
+            subprocess.run(["xdotool", "windowfocus", save, "key", "Escape"], timeout=3, check=True)
             pid = probe / "pid"
             deadline = time.monotonic() + 8
             while not pid.exists() and time.monotonic() < deadline and process.poll() is None:
@@ -129,11 +140,14 @@ def exercise(command, cwd, probe, xy, local=False):
             assert pid.exists(), "Bun callback did not finish"
             assert (probe / "result").read_text() == title
             assert (probe / "loaded").exists()
-            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42]
+            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42, ["Jeden", title]]
             deadline = time.monotonic() + 5
             while not (probe / "count").exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
             assert (probe / "count").read_text() == "42", "valueChanged(int) not dispatched"
+            while not (probe / "row").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert (probe / "row").read_text() == "1", "currentRowChanged(int) not dispatched"
             backend = Path("/proc", pid.read_text())
             assert backend.exists()
             close_window(window)
@@ -159,7 +173,7 @@ def run(root, local):
     # Controls beyond the starter button, placed away from it.
     ui = project / "forms/Main.ui"
     form = ET.parse(ui)
-    for i, (cls, name) in enumerate([("QComboBox", "pick"), ("QSpinBox", "count"), ("QProgressBar", "progress")]):
+    for i, (cls, name) in enumerate([("QComboBox", "pick"), ("QSpinBox", "count"), ("QProgressBar", "progress"), ("QListWidget", "rows")]):
         w = ET.SubElement(form.find("widget"), "widget", {"class": cls, "name": name})
         rect = ET.SubElement(ET.SubElement(w, "property", {"name": "geometry"}), "rect")
         for k, v in zip("x y width height".split(), [20, 200 + 40 * i, 160, 32]):
