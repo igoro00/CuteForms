@@ -89,6 +89,7 @@ exports.run=async function() {
   assert.match(widgetXml("spinBox1"),/<property name="minimum"><number>0<\/number>[\s\S]*<property name="maximum"><number>99<\/number>[\s\S]*<property name="value"><number>7<\/number>/);
   assert.match(widgetXml("progressBar1"),/<property name="maximum"><number>100<\/number>/);
   assert.equal(widgetXml("listWidget1").match(/<item>/g)?.length,3);
+  assert.match(widgetXml("tableWidget1"),/<row\/>\n<row\/>\n<column><property name="text"><string>Column 1<\/string><\/property><\/column>\n<column>[\s\S]*<item row="0" column="0"><property name="text"><string>Ala<\/string>[\s\S]*<item row="1" column="1"><property name="text"><string>&lt;x&gt;<\/string>/);
   assert.match(readFileSync(generated,"utf8"),/\["comboBox1"\].*"setItems"/);
   assert(await doc.save());
   console.log("Combo box items, spin box value and progress bar edited in the designer");

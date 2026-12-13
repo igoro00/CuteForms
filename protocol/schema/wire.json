@@ -180,7 +180,9 @@
                 "currentRow",
                 "toolTip",
                 "placeholderText",
-                "readOnly"
+                "readOnly",
+                "columns",
+                "rows"
               ]
             }
           },
@@ -238,7 +240,9 @@
                 "currentRow",
                 "toolTip",
                 "placeholderText",
-                "readOnly"
+                "readOnly",
+                "columns",
+                "rows"
               ]
             },
             "value": {
@@ -254,6 +258,15 @@
                   "type": "array",
                   "items": {
                     "type": "string"
+                  }
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
               ]
@@ -476,6 +489,15 @@
                 "capabilities"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           ]
         }
@@ -549,7 +571,8 @@
                 "toggled(bool)",
                 "currentIndexChanged(int)",
                 "valueChanged(int)",
-                "currentRowChanged(int)"
+                "currentRowChanged(int)",
+                "cellClicked(int,int)"
               ]
             },
             "handler": {
@@ -558,7 +581,7 @@
             },
             "args": {
               "type": "array",
-              "maxItems": 1,
+              "maxItems": 2,
               "items": {
                 "type": [
                   "boolean",

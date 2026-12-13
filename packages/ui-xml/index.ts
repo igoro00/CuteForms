@@ -27,6 +27,8 @@ export type Widget = {
   currentIndex: number;
   currentRow: number;
   items: string[];
+  columns: string[];
+  rows: string[][];
   toolTip: string;
   placeholderText: string;
   readOnly: boolean;
@@ -45,7 +47,8 @@ type Metadata = {
 };
 
 // How each supported property is stored in Qt Designer XML.
-export const propertyTypes: Record<string, "string" | "bool" | "number" | "items"> = {
+export const propertyTypes: Record<string, "string" | "bool" | "number" | "items" | "rows"> = {
+  columns: "items", rows: "rows",
   text: "string", enabled: "bool", visible: "bool", checked: "bool",
   minimum: "number", maximum: "number", value: "number", currentIndex: "number", currentRow: "number", items: "items",
   toolTip: "string", placeholderText: "string", readOnly: "bool",
@@ -67,6 +70,9 @@ export const registry: Record<string, Metadata> = Object.assign(Object.create(nu
     properties: [...range, "readOnly"], defaults: { minimum: 0, maximum: 99, value: 0 } },
   QProgressBar: { width: 200, height: 24, text: "", signal: null, params: [], properties: range,
     defaults: { minimum: 0, maximum: 100, value: 0 } },
+  QTableWidget: { width: 300, height: 150, text: "", signal: "cellClicked(int,int)", params: ["row: number", "column: number"],
+    properties: ["enabled", "visible", "toolTip", "columns", "rows"],
+    defaults: { columns: ["Column 1", "Column 2"], rows: [["", ""], ["", ""]] } },
   QListWidget: { width: 200, height: 120, text: "", signal: "currentRowChanged(int)", params: ["row: number"],
     properties: ["enabled", "visible", "toolTip", "items", "currentRow"], defaults: { items: ["Item 1", "Item 2", "Item 3"] } },
 });
@@ -75,7 +81,7 @@ export function newWidget(className: string, name: string, x: number, y: number)
   const meta = registry[className];
   if (!meta) throw Error("Unsupported control");
   return { name, className, x, y, width: meta.width, height: meta.height, text: meta.text, editable: true,
-    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], toolTip: "", placeholderText: "", readOnly: false,
+    enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], columns: [], rows: [], toolTip: "", placeholderText: "", readOnly: false,
     ...meta.defaults };
 }
 
@@ -155,8 +161,15 @@ function parse(xml: string) {
       const field = property(node, key)?.children.find(c => c.tag === "number");
       return field ? number("number", fallback, property(node, key)) : fallback;
     };
-    const items = node.children.filter(c => c.tag === "item")
-      .map(item => property(item, "text")?.children.find(c => c.tag === "string")?.text ?? "");
+    const cellText = (e: Element) => property(e, "text")?.children.find(c => c.tag === "string")?.text ?? "";
+    const table = className === "QTableWidget";
+    const items = table ? [] : node.children.filter(c => c.tag === "item").map(cellText);
+    const columns = table ? node.children.filter(c => c.tag === "column").map(cellText) : [];
+    const rows: string[][] = table ? node.children.filter(c => c.tag === "row").map(() => columns.map(() => "")) : [];
+    for (const cell of table ? node.children.filter(c => c.tag === "item") : []) {
+      const r = Number(cell.attrs.row), c = Number(cell.attrs.column);
+      if (rows[r] && c >= 0 && c < columns.length) rows[r][c] = cellText(cell);
+    }
     const widget: Widget = {
       name, className,
       editable: absolute && direct.has(node) && !!defaults,
@@ -166,7 +179,7 @@ function parse(xml: string) {
       enabled: flag("enabled", true), visible: flag("visible", true), checked: flag("checked", false),
       minimum: int("minimum", 0), maximum: int("maximum", className === "QProgressBar" ? 100 : 99),
       value: int("value", 0), currentIndex: int("currentIndex", className === "QComboBox" && items.length ? 0 : -1),
-      currentRow: int("currentRow", -1), items,
+      currentRow: int("currentRow", -1), items, columns, rows,
       toolTip: string("toolTip"), placeholderText: string("placeholderText"), readOnly: flag("readOnly", false),
     };
     if (node === root && absolute) {
@@ -343,6 +356,7 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
   const edits: Edit[] = [];
   let additions = "";
   let items: string[] | undefined;
+  let tableChanged = false;
 
   const next = { ...current, ...patch };
   const changed = geometry.filter(key => Object.hasOwn(patch, key));
@@ -380,10 +394,13 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
     }
     if (!metadata.properties.includes(key)) unsafe("Unsupported property " + key);
     const kind = propertyTypes[key];
-    if (kind === "items") {
-      if (!Array.isArray(value) || value.length > 10000 || value.some(v => typeof v !== "string" || v.length > 4096))
-        throw Error("Invalid items");
-      items = value;
+    const strings = (list: unknown) => Array.isArray(list) && list.length <= 10000 &&
+      list.every(v => typeof v === "string" && v.length <= 4096);
+    if (kind === "items" || kind === "rows") {
+      if (kind === "items" ? !strings(value) : !Array.isArray(value) || value.length > 10000 || !value.every(strings))
+        throw Error("Invalid " + key);
+      if (key === "items") items = value as string[];
+      else tableChanged = true;
       continue;
     }
     if (kind === "number" ? !Number.isInteger(value) || Math.abs(value as number) > 2147483647
@@ -406,13 +423,29 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
       additions += element;
     }
   }
+  const textElement = (tag: string, value: string, attrs = "") =>
+    `<${tag}${attrs}><property name="text"><string>${escape(value)}</string></property></${tag}>\n`;
+  let list: string | undefined, tags: string[] = [];
   if (items) {
-    const list = items.map(i => "<item><property name=\"text\"><string>" + escape(i) + "</string></property></item>\n").join("");
-    const old = node.children.filter(c => c.tag === "item");
-    if (old.some(i => i.children.length !== 1 || i.children[0].attrs.name !== "text")) unsafe("Items with icons or data");
+    list = items.map(i => textElement("item", i)).join("");
+    tags = ["item"];
+  }
+  if (tableChanged) {
+    // Qt Designer order: rows, columns, then the non-empty cells.
+    const { columns, rows } = next;
+    if (rows.some(r => r.length > columns.length)) throw Error("A row has more cells than there are columns");
+    list = rows.map(() => "<row/>\n").join("") + columns.map(c => textElement("column", c)).join("") +
+      rows.flatMap((r, i) => r.map((cell, j) => cell ? textElement("item", cell, ` row="${i}" column="${j}"`) : "")).join("");
+    tags = ["row", "column", "item"];
+  }
+  if (list !== undefined) {
+    // Replace the whole block of simple text entries; anything richer belongs in Qt Designer.
+    const old = node.children.filter(c => tags.includes(c.tag));
+    if (old.some(i => i.children.length > 1 || (i.children[0] && i.children[0].attrs.name !== "text")))
+      unsafe("Entries with icons or data");
     if (old.length) {
       const from = old[0].start, to = old.at(-1)!.end;
-      if (node.children.some(c => c.tag !== "item" && c.start > from && c.start < to)) unsafe("Interleaved items");
+      if (node.children.some(c => !tags.includes(c.tag) && c.start > from && c.start < to)) unsafe("Interleaved entries");
       edits.push({ from, to, text: additions + list.trimEnd() });
       additions = "";
     } else additions += list;
@@ -425,7 +458,7 @@ export function deleteWidget(xml: string, name: string): string {
   const { widgets, nodes, elements } = parse(xml);
   const index = widgets.findIndex(w => w.name === name);
   const node = nodes[index];
-  if (!node || !widgets[index]?.editable || node.children.some(c => c.tag !== "property" && c.tag !== "item"))
+  if (!node || !widgets[index]?.editable || node.children.some(c => !["property", "item", "row", "column"].includes(c.tag)))
     unsafe("Only simple absolute widgets may be deleted");
   checkReferences(elements, name);
   return xml.slice(0, node.start) + xml.slice(node.end);

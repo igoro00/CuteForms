@@ -17,7 +17,7 @@ Each item ships as its own commit with tests, pushed to `master` after CI passes
 Controls and dialogs
 - [x] ComboBox, SpinBox, ProgressBar, ListWidget.
 - [x] Native file dialogs (open, save, filters) and message boxes.
-- [ ] TableWidget.
+- [x] TableWidget (columns, rows of text cells, `cellClicked(int,int)`).
 - [ ] GroupBox and nested containers (move controls into and out of a container).
 - [ ] Tabs (QTabWidget pages).
 - [x] Broader properties: tooltip (all), placeholder text and read-only (line and text edits; read-only spin box).

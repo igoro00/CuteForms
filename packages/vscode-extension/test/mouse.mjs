@@ -59,15 +59,20 @@ try{
    await mouse.move(x,y);await mouse.down();await mouse.move(x+24,y-36,{steps:10});await mouse.up();
  }else if(process.argv[2]==="choices"){
    let y=260;
-   for(const tool of ["QComboBox","QSpinBox","QProgressBar","QListWidget"]){
+   for(const tool of ["QComboBox","QSpinBox","QProgressBar","QListWidget","QTableWidget"]){
      await mouse.move(...await point("[data-tool="+tool+"]"));await mouse.down();
-     await mouse.move(...await point("#canvas",300,y),{steps:16});await mouse.up();
+     // The table goes to the right so it does not cover the list.
+     await mouse.move(...await point("#canvas",tool==="QTableWidget"?520:300,y),{steps:16});await mouse.up();
      await delay(300);
      y+=50;
    }
    await mouse.click(...await point("[data-widget=comboBox1]"));
    await mouse.click(...await point("textarea[name=items]"));
    await page.keyboard.press("Control+a");await page.keyboard.insertText("Rot\nGrün & <Blau>");await page.keyboard.press("Control+Enter");
+   await delay(300);
+   await mouse.click(...await point("[data-widget=tableWidget1]",20,10));
+   await mouse.click(...await point("textarea[name=rows]"));
+   await page.keyboard.press("Control+a");await page.keyboard.insertText("Ala | 7\n | <x>");await page.keyboard.press("Control+Enter");
    await delay(300);
    await mouse.click(...await point("[data-widget=spinBox1]"));
    await mouse.click(...await point("input[name=value]"));

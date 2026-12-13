@@ -35,7 +35,7 @@ export function control(widget: string) {
   function get<T>(property: string) {
     return rpc<T>("widget.get", { formId, widget, property });
   }
-  function set(property: string, value: string | boolean | number | string[]) {
+  function set(property: string, value: string | boolean | number | string[] | string[][]) {
     return rpc<void>("widget.set", { formId, widget, property, value });
   }
   return {
@@ -65,6 +65,10 @@ export function control(widget: string) {
     setCurrentRow: (value: number) => set("currentRow", value),
     /** Text edits only: append plain text at the end and scroll to it. */
     appendText: (text: string) => rpc<void>("widget.invoke", { formId, widget, method: "appendText", args: [text] }),
+    getColumns: () => get<string[]>("columns"),
+    setColumns: (value: readonly string[]) => set("columns", [...value]),
+    getRows: () => get<string[][]>("rows"),
+    setRows: (value: readonly (readonly string[])[]) => set("rows", value.map(r => [...r])),
     getItems: () => get<string[]>("items"),
     setItems: (value: readonly string[]) => set("items", [...value]),
   };
@@ -194,10 +198,11 @@ async function receive(routes: readonly Route[], ready: Promise<void>, form?: Fo
       const p = m.params;
       const route = routes.find(r => r.handler === p?.handler &&
         r.signal === p.signal && r.widget === p.widget);
-      const argType = route?.signal.endsWith("(bool)") ? "boolean"
-        : route?.signal.endsWith("(QString)") ? "string" : route?.signal.endsWith("(int)") ? "number" : undefined;
-      if (!route || p.formId !== formId || !Array.isArray(p.args) ||
-          p.args.length !== (argType ? 1 : 0) || (argType && typeof p.args[0] !== argType))
+      // Argument types follow the Qt signature, e.g. cellClicked(int,int).
+      const types = (/\((.*)\)$/.exec(route?.signal ?? "")?.[1] ?? "").split(",").filter(Boolean)
+        .map(t => ({ bool: "boolean", QString: "string", int: "number" })[t]);
+      if (!route || p.formId !== formId || !Array.isArray(p.args) || p.args.length !== types.length ||
+          p.args.some((a: unknown, i: number) => typeof a !== types[i] || (types[i] === "number" && !Number.isInteger(a))))
         throw Error("Invalid event or stale CuteForms registry");
       callbacks = callbacks.then(async () => {
         try { await route.invoke(...p.args); }

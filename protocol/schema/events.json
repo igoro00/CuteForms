@@ -25,7 +25,8 @@
               "toggled(bool)",
               "currentIndexChanged(int)",
               "valueChanged(int)",
-              "currentRowChanged(int)"
+              "currentRowChanged(int)",
+              "cellClicked(int,int)"
             ]
           },
           "handler": {

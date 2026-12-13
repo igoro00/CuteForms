@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTableWidget>
 #include <QPushButton>
 #include <QTextEdit>
 #include <QXmlStreamReader>
@@ -114,6 +115,27 @@ class Preview {
         if (auto list = qobject_cast<QListWidget *>(owner); list && list->count() < 10000) list->addItem(text);
     }
 
+    // Designer order: <row>s, <column>s, then <item row= column=> cells.
+    void cellEntry(QTableWidget *t) {
+        const auto tag = xml.name().toString();
+        const int r = xml.attributes().value("row").toInt(), c = xml.attributes().value("column").toInt();
+        QString text;
+        while (xml.readNextStartElement()) {
+            if (xml.name() == u"property" && xml.attributes().value("name") == u"text")
+                while (xml.readNextStartElement())
+                    if (xml.name() == u"string") text = xml.readElementText().left(4096);
+                    else xml.skipCurrentElement();
+            else xml.skipCurrentElement();
+        }
+        if (tag == "row" && t->rowCount() < 10000) t->setRowCount(t->rowCount() + 1);
+        if (tag == "column" && t->columnCount() < 1000) {
+            t->setColumnCount(t->columnCount() + 1);
+            t->setHorizontalHeaderItem(t->columnCount() - 1, new QTableWidgetItem(text));
+        }
+        if (tag == "item" && r >= 0 && c >= 0 && r < t->rowCount() && c < t->columnCount())
+            t->setItem(r, c, new QTableWidgetItem(text));
+    }
+
     void add(QWidget *parent, int depth) {
         if (depth > 32 || widgets.size() >= 512) {
             xml.raiseError("Too many widgets for preview");
@@ -130,6 +152,7 @@ class Preview {
         else if (parent && type == u"QSpinBox") w = new QSpinBox(parent);
         else if (parent && type == u"QProgressBar") w = new QProgressBar(parent);
         else if (parent && type == u"QListWidget") w = new QListWidget(parent);
+        else if (parent && type == u"QTableWidget") w = new QTableWidget(parent);
         else if (parent && type == u"QLabel") {
             auto label = new QLabel(parent);
             label->setTextFormat(Qt::PlainText);
@@ -146,6 +169,8 @@ class Preview {
             if (xml.name() == u"property") property(w);
             else if (xml.name() == u"widget") add(w, depth + 1);
             else if (xml.name() == u"item" && (qobject_cast<QComboBox *>(w) || qobject_cast<QListWidget *>(w))) item(w);
+            else if (auto t = qobject_cast<QTableWidget *>(w);
+                     t && (xml.name() == u"row" || xml.name() == u"column" || xml.name() == u"item")) cellEntry(t);
             else if (xml.name() == u"layout") xml.raiseError("Preview requires absolute positions, use Qt Designer");
             else xml.skipCurrentElement();
         }

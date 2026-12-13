@@ -12,3 +12,5 @@
 {"jsonrpc":"2.0","id":44,"method":"widget.set","params":{"formId":"main-1","widget":"pick","property":"items","value":["Jeden","Dwa"]}}
 {"jsonrpc":"2.0","id":45,"method":"dialog.saveFile","params":{"title":"Export","name":"report.txt","filter":"Text files (*.txt)"}}
 {"jsonrpc":"2.0","id":46,"method":"widget.invoke","params":{"formId":"main-1","widget":"log","method":"appendText","args":["line 1\n"]}}
+{"jsonrpc":"2.0","method":"event.dispatch","params":{"formId":"main-1","widget":"table","signal":"cellClicked(int,int)","handler":"Main.table_CellClicked","args":[2,0]}}
+{"jsonrpc":"2.0","id":47,"method":"widget.set","params":{"formId":"main-1","widget":"table","property":"rows","value":[["a","b"],["c",""]]}}

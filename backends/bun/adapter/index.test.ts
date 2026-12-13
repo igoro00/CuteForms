@@ -194,23 +194,26 @@ test("combo box, spin box and progress bar get typed members and handlers", () =
   const { root, read, write } = fixture();
   write("Main.ui", read("Main.ui").replace("</widget></ui>", `<widget name="pick" class="QComboBox"/>
     <widget name="count" class="QSpinBox"/><widget name="progress" class="QProgressBar"/>
-    <widget name="rows" class="QListWidget"/></widget></ui>`));
+    <widget name="rows" class="QListWidget"/><widget name="grid" class="QTableWidget"/></widget></ui>`));
   write("src/Main.ts", mainSource);
   ensureHandler(root, "pick");
   ensureHandler(root, "count");
   ensureHandler(root, "rows");
+  ensureHandler(root, "grid");
   expect(() => ensureHandler(root, "progress")).toThrow(/signal/);
   const source = read("src/Main.ts");
   expect(source).toContain("override async pick_CurrentIndexChanged(index: number): Promise<void> {");
   expect(source).toContain("override async count_ValueChanged(value: number): Promise<void> {");
   expect(source).toContain("override async rows_CurrentRowChanged(row: number): Promise<void> {");
+  expect(source).toContain("override async grid_CellClicked(row: number, column: number): Promise<void> {");
   const types = read("src/generated/Main.generated.ts");
   const line = (name: string) => types.split("\n").find(l => l.startsWith(`  ["${name}"]: control(`))!;
   expect(line("pick")).toEndWith('"getItems" | "setItems" | "getCurrentIndex" | "setCurrentIndex">,');
   expect(line("progress")).toEndWith('"getMinimum" | "setMinimum" | "getMaximum" | "setMaximum" | "getValue" | "setValue">,');
   expect(types).toContain('["count"]: { valueChanged: EventMarker<[value: number]> };');
+  expect(line("grid")).toEndWith('"getColumns" | "setColumns" | "getRows" | "setRows">,');
   expect(line("rows")).toEndWith('"getItems" | "setItems" | "getCurrentRow" | "setCurrentRow">,');
-  expect(validate(root).bindings.map(b => b.signal)).toEqual(["currentIndexChanged(int)", "valueChanged(int)", "currentRowChanged(int)"]);
+  expect(validate(root).bindings.map(b => b.signal)).toEqual(["currentIndexChanged(int)", "valueChanged(int)", "currentRowChanged(int)", "cellClicked(int,int)"]);
 });
 
 test("broken or deleted handlers require explicit repair", () => {

@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTableWidget>
 #include <QPushButton>
 #include <QSet>
 #include <QScrollBar>
@@ -33,7 +34,8 @@ public:
         // Only .ui declarations are addressable, never Qt's internal children.
         if (type == "QPushButton" || type == "QCheckBox" || type == "QTextEdit" ||
             type == "QLabel" || type == "QLineEdit" || type == "QComboBox" ||
-            type == "QSpinBox" || type == "QProgressBar" || type == "QListWidget")
+            type == "QSpinBox" || type == "QProgressBar" || type == "QListWidget" ||
+            type == "QTableWidget")
             controls.insert(name, w);
         return w;
     }
@@ -55,6 +57,8 @@ bool bindSignal(QWidget *widget, const QJsonObject &binding, const Form::Dispatc
         QObject::connect(area, &QTextEdit::textChanged, area, [notify] { notify({}); });
     else if (auto combo = qobject_cast<QComboBox *>(widget); combo && signal == "currentIndexChanged(int)")
         QObject::connect(combo, &QComboBox::currentIndexChanged, combo, [notify](int i) { notify({i}); });
+    else if (auto table = qobject_cast<QTableWidget *>(widget); table && signal == "cellClicked(int,int)")
+        QObject::connect(table, &QTableWidget::cellClicked, table, [notify](int r, int c) { notify({r, c}); });
     else if (auto list = qobject_cast<QListWidget *>(widget); list && signal == "currentRowChanged(int)")
         QObject::connect(list, &QListWidget::currentRowChanged, list, [notify](int row) { notify({row}); });
     else if (auto spin = qobject_cast<QSpinBox *>(widget); spin && signal == "valueChanged(int)")
@@ -111,6 +115,19 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
     if (!widget) return QJsonValue::Undefined;
     const auto combo = qobject_cast<QComboBox *>(widget);
     const auto list = qobject_cast<QListWidget *>(widget);
+    const auto table = qobject_cast<QTableWidget *>(widget);
+    auto strings = [](const QJsonValue &v, QStringList &out) {
+        if (!v.isArray()) return false;
+        for (auto s : v.toArray()) {
+            if (!s.isString()) return false;
+            out << s.toString();
+        }
+        return true;
+    };
+    auto cell = [table](int r, int c) {
+        auto *item = table->item(r, c);
+        return item ? item->text() : QString();
+    };
     const bool ranged = qobject_cast<QSpinBox *>(widget) || qobject_cast<QProgressBar *>(widget);
     if ((ranged && (key == "value" || key == "minimum" || key == "maximum")) || (combo && key == "currentIndex") ||
         (list && key == "currentRow")) {
@@ -140,6 +157,40 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
             list->clear();
             list->addItems(items);
         }
+    } else if (table && key == "columns") {
+        QStringList headers;
+        if (!write) {
+            QJsonArray out;
+            for (int c = 0; c < table->columnCount(); ++c) {
+                auto *h = table->horizontalHeaderItem(c);
+                out.append(h ? h->text() : QString());
+            }
+            return out;
+        }
+        if (!strings(value, headers)) return QJsonValue::Undefined;
+        table->setColumnCount(headers.size());
+        table->setHorizontalHeaderLabels(headers);
+    } else if (table && key == "rows") {
+        if (!write) {
+            QJsonArray rows;
+            for (int r = 0; r < table->rowCount(); ++r) {
+                QJsonArray row;
+                for (int c = 0; c < table->columnCount(); ++c) row.append(cell(r, c));
+                rows.append(row);
+            }
+            return rows;
+        }
+        if (!value.isArray()) return QJsonValue::Undefined;
+        QList<QStringList> rows;
+        for (auto r : value.toArray()) {
+            QStringList row;
+            if (!strings(r, row) || row.size() > table->columnCount()) return QJsonValue::Undefined;
+            rows << row;
+        }
+        table->clearContents();
+        table->setRowCount(rows.size());
+        for (int r = 0; r < rows.size(); ++r)
+            for (int c = 0; c < rows[r].size(); ++c) table->setItem(r, c, new QTableWidgetItem(rows[r][c]));
     } else if (key == "toolTip" || ((key == "placeholderText" || key == "readOnly") &&
                (qobject_cast<QLineEdit *>(widget) || qobject_cast<QTextEdit *>(widget) ||
                 (key == "readOnly" && qobject_cast<QSpinBox *>(widget))))) {
@@ -147,7 +198,7 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
         if (write && (flag ? !value.isBool() : !value.isString())) return QJsonValue::Undefined;
         if (!write) return QJsonValue::fromVariant(widget->property(key.toLatin1()));
         widget->setProperty(key.toLatin1(), value.toVariant());
-    } else if (key == "text" && (combo || list || ranged)) {
+    } else if (key == "text" && (combo || list || table || ranged)) {
         return QJsonValue::Undefined;
     } else if (key == "text") {
         if (write && !value.isString()) return QJsonValue::Undefined;

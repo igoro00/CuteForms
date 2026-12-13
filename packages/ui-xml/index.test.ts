@@ -53,6 +53,14 @@ test("toolbox widgets support typed edits and XML text", () => {
   expect(text.match(/<item>/g)).toHaveLength(4);
   expect(() => updateWidget(text, "myQComboBox2", { items: [1 as unknown as string] })).toThrow(/items/);
   expect(parseUi(deleteWidget(text, "myQComboBox2")).some(w => w.name === "myQComboBox2")).toBe(false);
+  // Tables: Designer layout of rows, columns and non-empty cells; replaced as one block.
+  expect(parseUi(text).find(w => w.name === "myQTableWidget2")).toMatchObject({ columns: ["Column 1", "Column 2"], rows: [["", ""], ["", ""]] });
+  text = updateWidget(text, "myQTableWidget2", { columns: ["Imię", "A & B"], rows: [["Ala", ""], ["", "<7>"], ["x"]] });
+  expect(parseUi(text).find(w => w.name === "myQTableWidget2")).toMatchObject({
+    columns: ["Imię", "A & B"], rows: [["Ala", ""], ["", "<7>"], ["x", ""]] });
+  expect(text).toContain('<item row="1" column="1"><property name="text"><string>&lt;7&gt;</string></property></item>');
+  expect(() => updateWidget(text, "myQTableWidget2", { rows: [["1", "2", "3"]] })).toThrow(/more cells/);
+  expect(() => updateWidget(text, "myQTableWidget2", { rows: ["flat"] as unknown as string[][] })).toThrow(/rows/);
   // Optional strings and flags are written only when set, and round-trip.
   expect(text).not.toContain('"toolTip"');
   text = updateWidget(text, "myQLineEdit2", { toolTip: "Ścieżka <pliku>", placeholderText: "np. input.txt", readOnly: true });

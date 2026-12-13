@@ -26,18 +26,21 @@ function element<K extends keyof HTMLElementTagNameMap>(tag:K, parent:HTMLElemen
   return item;
 }
 
-type Value = string|number|boolean|string[];
+type Value = string|number|boolean|string[]|string[][];
 function field(key:string, value:Value, change:(value:Value)=>void) {
   const row = element("label",aside,key === "name" ? "objectName" : key);
   if (Array.isArray(value)) {
-    // One item per line. Ctrl+Enter or leaving the field applies the list.
+    // One item per line; table rows separate cells with "|". Ctrl+Enter or leaving the field applies.
+    const table = key === "rows";
+    const format = (v:Value) => (v as (string|string[])[]).map(l => table ? (l as string[]).join(" | ") : l).join("\n");
     const area = element("textarea",row);
     area.name = key;
-    area.value = value.join("\n");
+    area.value = format(value);
     area.onkeydown = e=>{ if (e.key === "Enter" && e.ctrlKey) area.blur(); };
     area.onchange = () => {
-      const items = area.value.split("\n");
-      if (items.join("\n") !== value.join("\n")) change(area.value ? items : []);
+      const lines = area.value ? area.value.split("\n") : [];
+      const next = table ? lines.map(l => l.split("|").map(c => c.trim())) : lines;
+      if (format(next) !== format(value)) change(next);
     };
     return;
   }
@@ -169,6 +172,7 @@ function label(w:Widget) {
   if (w.className === "QComboBox") return w.items[w.currentIndex] ?? "";
   if (w.className === "QListWidget") return w.items.map((item, i) => (i === w.currentRow ? "▸ " : "  ") + item).join("\n");
   if (w.className === "QSpinBox") return String(w.value);
+  if (w.className === "QTableWidget") return [w.columns, ...w.rows].map(r => r.join(" │ ")).join("\n");
   if (!w.text && w.placeholderText) return w.placeholderText;
   if (w.className === "QProgressBar") return Math.round(100 * (w.value - w.minimum) / Math.max(1, w.maximum - w.minimum)) + "%";
   return w.text;

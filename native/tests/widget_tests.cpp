@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QPushButton>
+#include <QTableWidget>
 #include <QTest>
 
 class WidgetTests : public QObject {
@@ -115,6 +116,8 @@ private slots:
         QCOMPARE(read("progress", "value"), QJsonValue(50));
         QCOMPARE(read("rows", "items"), QJsonValue(QJsonArray{"Pierwszy", "Drugi"}));
         QCOMPARE(read("rows", "currentRow"), QJsonValue(1));
+        QCOMPARE(read("grid", "columns"), QJsonValue(QJsonArray{"Imię", "Wiek"}));
+        QCOMPARE(read("grid", "rows"), QJsonValue(QJsonArray{QJsonArray{"Ala", ""}, QJsonArray{"", "7"}}));
         QVERIFY(events.isEmpty());
 
         QVERIFY(write("count", "value", 7).isNull()); // Qt clamps to minimum 10.
@@ -139,16 +142,27 @@ private slots:
         QVERIFY(write("count", "readOnly", "yes").isUndefined());
         QVERIFY(write("count", "placeholderText", "x").isUndefined());
         QVERIFY(write("pick", "readOnly", true).isUndefined());
+        QVERIFY(write("grid", "columns", QJsonArray{"A", "B", "C"}).isNull());
+        QVERIFY(write("grid", "rows", QJsonArray{QJsonArray{"1", "2", "3"}, QJsonArray{"x"}}).isNull());
+        QCOMPARE(read("grid", "rows"), QJsonValue(QJsonArray{QJsonArray{"1", "2", "3"}, QJsonArray{"x", "", ""}}));
+        QCOMPARE(read("grid", "columns"), QJsonValue(QJsonArray{"A", "B", "C"}));
+        QVERIFY(write("grid", "rows", QJsonArray{QJsonArray{"1", "2", "3", "4"}}).isUndefined());
+        QVERIFY(write("grid", "rows", QJsonArray{"flat"}).isUndefined());
+        QVERIFY(write("grid", "text", "x").isUndefined());
+        auto *grid = form.window()->findChild<QTableWidget *>("grid");
+        emit grid->cellClicked(1, 2);
         QVERIFY(write("rows", "currentRow", 0).isNull());
         QVERIFY(write("rows", "items", QJsonArray{"Ż"}).isNull());
         QCOMPARE(read("rows", "items"), QJsonValue(QJsonArray{"Ż"}));
         QCOMPARE(read("rows", "currentRow"), QJsonValue(-1));
 
-        // value 10, index 0, cleared (-1) and repopulated (0), list row 0, cleared (-1).
-        QCOMPARE(events.size(), 6);
-        QCOMPARE(events[4]["handler"].toString(), "Choices.rows_CurrentRowChanged");
-        QCOMPARE(events[4]["args"].toArray(), QJsonArray{0});
-        QCOMPARE(events[5]["args"].toArray(), QJsonArray{-1});
+        // value 10, index 0, cleared (-1) and repopulated (0), cell (1, 2), list row 0, cleared (-1).
+        QCOMPARE(events.size(), 7);
+        QCOMPARE(events[4]["handler"].toString(), "Choices.grid_CellClicked");
+        QCOMPARE(events[4]["args"].toArray(), (QJsonArray{1, 2}));
+        QCOMPARE(events[5]["handler"].toString(), "Choices.rows_CurrentRowChanged");
+        QCOMPARE(events[5]["args"].toArray(), QJsonArray{0});
+        QCOMPARE(events[6]["args"].toArray(), QJsonArray{-1});
         QCOMPARE(events[0]["handler"].toString(), "Choices.count_ValueChanged");
         QCOMPARE(events[0]["args"].toArray(), QJsonArray{10});
         QCOMPARE(events[1]["args"].toArray(), QJsonArray{0});
@@ -160,7 +174,7 @@ private slots:
         child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});
         QVERIFY(child.waitForFinished(5000));
         QCOMPARE(child.exitCode(), 0);
-        QCOMPARE(QJsonDocument::fromJson(child.readAll()).object()["widgets"].toArray().size(), 4);
+        QCOMPARE(QJsonDocument::fromJson(child.readAll()).object()["widgets"].toArray().size(), 5);
     }
 
     void windowConstraints() {
