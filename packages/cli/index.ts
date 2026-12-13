@@ -3,11 +3,13 @@ import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { disconnectHandler, ensureHandler, generate, prepareRename, validate } from "../core/index.ts";
 import { createProject } from "./project.ts";
+import { adapter } from "../../backends/bun/adapter/index.ts";
 import { build, doctor, launch } from "./linux.ts";
 
 const usage = `CuteForms for Linux x64
   qtf init DIRECTORY [--lang bun] [--empty]
   qtf doctor
+  qtf backends list
   qtf validate
   qtf handler ensure Main WIDGET [SIGNAL]
   qtf handler restore Main WIDGET [SIGNAL]
@@ -51,6 +53,10 @@ function main(args: string[]) {
       rename.commit(values["update-references"]);
       return { widget: signal, references: rename.references };
     }
+    case "backends":
+      // One built-in adapter for now; the manifest's "backend" field selects it.
+      if (arg === "list" && !form) return { backends: [{ id: adapter.id, name: "Bun (TypeScript)", builtIn: true }] };
+      break;
     case "doctor":
       if (!arg) return doctor();
       break;

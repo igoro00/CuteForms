@@ -53,6 +53,8 @@ test("machine output and error statuses from actual CLI, no untrusted preloads",
     return output;
   };
   expect(cli(["validate"], 0).project).toBe("Sample");
+  expect(cli(["backends", "list"], 0).backends).toEqual([{ id: "bun", name: "Bun (TypeScript)", builtIn: true }]);
+  expect(cli(["backends", "remove"], 1).error).toContain("qtf backends list");
   expect(cli(["handler", "ensure", "Main", "btnRun", "unknown"], 1).error).toContain("signal");
   expect(cli(["publish", "--target", "unsupported"], 1).error).toContain("linux-x64");
   expect(existsSync(join(root, "executed"))).toBe(false);

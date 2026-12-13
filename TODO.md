@@ -31,7 +31,7 @@ Designer
 
 Project and runtime
 - [ ] Multiple forms: `qtf form add NAME`, open/close forms from code.
-- [ ] `qtf backends list`.
+- [x] `qtf backends list`.
 - [ ] Logging/IPC isolation: protocol on a dedicated channel so stray stdout cannot break the app.
 - [ ] CLI-wrapper helpers: run a subprocess and stream its output into a control.
 - [ ] Reproducible Linux `tar.gz` from `qtf publish --archive`.
