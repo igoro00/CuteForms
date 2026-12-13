@@ -53,7 +53,7 @@ def exercise():
     write(packet[split:] + request(4, "widget.get", output))
     response(3)
     response(4, text)
-    write(request(5, "widget.invoke", form))
+    write(request(5, "widget.eval", form))
     response(5, error=-32601)
     for i, invalid in enumerate([dict(output, value=False),
                                  dict(output, value="bad", property="styleSheet"),

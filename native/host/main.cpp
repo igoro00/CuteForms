@@ -160,7 +160,7 @@ class Host : public QObject {
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             return dialog->open();
         }
-        if (method != "widget.set" && method != "widget.get" &&
+        if (method != "widget.set" && method != "widget.get" && method != "widget.invoke" &&
             method != "form.open" && method != "form.close" &&
             method != "form.show" && method != "form.cancelClose")
             return error("Unknown method", -32601);
@@ -198,7 +198,7 @@ class Host : public QObject {
             reply();
             return stop();
         }
-        auto value = form.access(p, method == "widget.set");
+        auto value = method == "widget.invoke" ? form.invoke(p) : form.access(p, method == "widget.set");
         if (value.isUndefined()) return error("Unknown control, property or incompatible value");
         reply(value);
     }

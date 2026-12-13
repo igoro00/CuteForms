@@ -92,6 +92,23 @@ await start(async () => ({ routes: [{ widget: "btnRun", signal: "clicked(bool)",
   }
 });
 
+test("runProcess captures stdout and stderr, streams them and returns the exit code", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "qtf process "));
+  try {
+    copyFileSync(join(import.meta.dir, "runtime.txt"), join(cwd, "runtime.ts"));
+    const { runProcess } = await import(join(cwd, "runtime.ts"));
+    const shown: string[] = [];
+    const output = { appendText: async (text: string) => { shown.push(text); } };
+    const result = await runProcess(["sh", "-c", "printf 'Zażółć\\n'; printf 'err\\n' >&2; exit 3"], { output, cwd });
+    expect(result.exitCode).toBe(3);
+    expect(result.output.split("\n").sort()).toEqual(["", "Zażółć", "err"]);
+    expect(shown.join("")).toBe(result.output);
+    expect((await runProcess(["true"])).exitCode).toBe(0);
+  } finally {
+    rmSync(cwd, { force: true, recursive: true });
+  }
+});
+
 test("malformed, oversized or interrupted replies fail the Bun backend", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "qtf protocol "));
   try {

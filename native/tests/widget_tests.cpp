@@ -58,7 +58,16 @@ private slots:
         QVERIFY(write("input", "text", "🌳").isNull());
         QVERIFY(write("output", "text", "<b>plain</b>").isNull());
         QCOMPARE(read("output", "text"), QJsonValue("<b>plain</b>"));
-        QCOMPARE(events.size(), 4);
+        auto invoke = [&](QString widget, QString method, QJsonArray args) {
+            return form.invoke({{"widget", widget}, {"method", method}, {"args", args}});
+        };
+        QVERIFY(invoke("output", "appendText", {"\n<i>log</i> 🌳"}).isNull());
+        QCOMPARE(read("output", "text"), QJsonValue("<b>plain</b>\n<i>log</i> 🌳"));
+        QVERIFY(invoke("input", "appendText", {"x"}).isUndefined());
+        QVERIFY(invoke("output", "clear", {}).isUndefined());
+        QVERIFY(invoke("output", "appendText", {1}).isUndefined());
+        QCOMPARE(events.size(), 5); // appendText also fires textChanged()
+        QCOMPARE(events[4]["handler"].toString(), "Form.Write");
         QCOMPARE(events[0]["formId"].toString(), "main-1");
         QCOMPARE(events[0]["handler"].toString(), "Form.Run");
         QCOMPARE(events[0]["args"].toArray(), QJsonArray{false});

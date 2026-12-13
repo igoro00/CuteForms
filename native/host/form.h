@@ -15,6 +15,8 @@ public:
     QWidget *window() const { return root.get(); }
     // Null on successful write, undefined on invalid target, property or type.
     QJsonValue access(const QJsonObject &params, bool write);
+    // Allowlisted operations (widget.invoke); undefined if not allowed.
+    QJsonValue invoke(const QJsonObject &params);
 
 private:
     QHash<QString, QWidget *> controls;

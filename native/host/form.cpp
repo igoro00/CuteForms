@@ -12,6 +12,8 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSet>
+#include <QScrollBar>
+#include <QTextCursor>
 #include <QTextEdit>
 #include <QUiLoader>
 #include <QXmlStreamReader>
@@ -87,6 +89,19 @@ bool Form::load(const QString &uiPath, const QString &eventsPath, const Dispatch
         bound.insert(key);
     }
     return true;
+}
+
+QJsonValue Form::invoke(const QJsonObject &p) {
+    auto area = qobject_cast<QTextEdit *>(controls.value(p["widget"].toString()));
+    auto args = p["args"].toArray();
+    if (!area || p["method"] != "appendText" || args.size() != 1 || !args[0].isString())
+        return QJsonValue::Undefined;
+    // Plain text at the end, then keep the end visible like a log.
+    QTextCursor cursor(area->document());
+    cursor.movePosition(QTextCursor::End);
+    cursor.insertText(args[0].toString());
+    area->verticalScrollBar()->setValue(area->verticalScrollBar()->maximum());
+    return QJsonValue::Null;
 }
 
 QJsonValue Form::access(const QJsonObject &p, bool write) {

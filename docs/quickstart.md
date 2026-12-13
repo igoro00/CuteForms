@@ -63,6 +63,19 @@ TypeScript checks the control, the signal and the parameter types. Keep one hand
 
 Edit list and combo box items the same way. All controls also have `getEnabled`/`setEnabled`, `getToolTip`/`setToolTip`; line and text edits add `getPlaceholderText`/`setPlaceholderText` and `getReadOnly`/`setReadOnly` (also on spin boxes), and `getVisible`/`setVisible`. Edit combo box items in the inspector, one per line; press Ctrl+Enter or leave the field to apply. Values outside the range are clamped by Qt. Setting values from code also fires the control's event.
 
+### Wrapping a command-line tool
+
+```ts
+override async btnRun_Click() {
+  await this.btnRun.setEnabled(false);
+  const { exitCode } = await this.runProcess(["ping", "-c", "3", await this.host.getText()], { output: this.log });
+  await this.log.appendText(`\nExit code ${exitCode}\n`);
+  await this.btnRun.setEnabled(true);
+}
+```
+
+`runProcess` runs the program directly (no shell), streams stdout and stderr into the text edit as they arrive and returns `{ exitCode, output }`. The window stays responsive. `appendText` adds plain text at the end of a text edit and scrolls to it.
+
 ### Errors
 
 If a handler throws, the app shows the message in a native error dialog and keeps running. During **Run** the error also appears in VS Code's **Problems** view, linked to the line in `src/Main.ts`; the full stack is in the CuteForms terminal.

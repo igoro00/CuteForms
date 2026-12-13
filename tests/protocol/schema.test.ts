@@ -12,6 +12,8 @@ test("wire examples match v1 and reject arbitrary methods", () => {
   for (const line of fixture("fixtures/frames.ndjson").trim().split("\n"))
     expect(valid(JSON.parse(line))).toBe(true);
   expect(valid({jsonrpc:"2.0", id:1, method:"widget.invoke", params:{}})).toBe(false);
+  expect(valid({jsonrpc:"2.0", id:1, method:"widget.invoke", params:{formId:"main-1", widget:"log", method:"eval", args:["x"]}})).toBe(false);
+  expect(valid({jsonrpc:"2.0", id:1, method:"widget.eval", params:{}})).toBe(false);
 });
 
 test("schema and widget signals agree", () => {

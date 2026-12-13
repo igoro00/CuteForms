@@ -33,7 +33,7 @@ Project and runtime
 - [ ] Multiple forms: `qtf form add NAME`, open/close forms from code.
 - [x] `qtf backends list`.
 - [ ] Logging/IPC isolation: protocol on a dedicated channel so stray stdout cannot break the app.
-- [ ] CLI-wrapper helpers: run a subprocess and stream its output into a control.
+- [x] CLI-wrapper helpers: `this.runProcess([...], { output })` streams into a text edit; `appendText` on text edits.
 - [x] Reproducible Linux `tar.gz` from `qtf publish --target linux-x64 --archive`.
 
 Windows (needs native Windows runners; GitHub Actions `windows-latest` may suffice)

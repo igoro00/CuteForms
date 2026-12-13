@@ -58,6 +58,8 @@ export function control(widget: string) {
     setReadOnly: (value: boolean) => set("readOnly", value),
     getCurrentRow: () => get<number>("currentRow"),
     setCurrentRow: (value: number) => set("currentRow", value),
+    /** Text edits only: append plain text at the end and scroll to it. */
+    appendText: (text: string) => rpc<void>("widget.invoke", { formId, widget, method: "appendText", args: [text] }),
     getItems: () => get<string[]>("items"),
     setItems: (value: readonly string[]) => set("items", [...value]),
   };
@@ -88,9 +90,35 @@ export const dialog = {
 export const quit = () => rpc<void>("app.quit", {});
 export const closeForm = () => rpc<void>("form.close", { formId });
 
+/**
+ * Run a program without a shell and wait for it. stdout and stderr are
+ * captured (never inherited: stdout carries the Qt protocol) and, if given,
+ * streamed into a text edit as they arrive.
+ */
+export async function runProcess(command: string[], options: {
+  output?: { appendText(text: string): Promise<void> }; cwd?: string; env?: Record<string, string | undefined>;
+} = {}) {
+  const child = Bun.spawn(command, { cwd: options.cwd, env: options.env ?? process.env,
+    stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  let text = "";
+  let shown = Promise.resolve();
+  async function pump(stream: ReadableStream<Uint8Array>) {
+    const decoder = new TextDecoder();
+    for await (const chunk of stream) {
+      const part = decoder.decode(chunk, { stream: true });
+      text += part;
+      if (options.output) shown = shown.then(() => options.output!.appendText(part));
+    }
+  }
+  await Promise.all([pump(child.stdout), pump(child.stderr), child.exited]);
+  await shown;
+  return { exitCode: child.exitCode ?? 1, output: text };
+}
+
 export class Form {
   readonly dialog = dialog;
   readonly quit = quit;
+  readonly runProcess = runProcess;
   async close() {
     if (await this.onClosing()) await closeForm();
   }

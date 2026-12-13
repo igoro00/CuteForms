@@ -9,7 +9,7 @@ export default class Main extends MainForm {
 `;
 
 const lifecycle = ["onLoad", "onShown", "onClosing", "onClosed", "onResize"];
-const reserved = new Set([...lifecycle, "dialog", "quit", "close", "constructor"]);
+const reserved = new Set([...lifecycle, "dialog", "quit", "close", "runProcess", "constructor"]);
 const has = (node: ts.HasModifiers, kind: ts.SyntaxKind) =>
   ts.getModifiers(node)?.some(m => m.kind === kind);
 

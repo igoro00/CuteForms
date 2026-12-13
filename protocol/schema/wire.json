@@ -625,6 +625,60 @@
         "params"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "method": {
+          "const": "widget.invoke"
+        },
+        "params": {
+          "type": "object",
+          "required": [
+            "formId",
+            "widget",
+            "method",
+            "args"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "formId": {
+              "const": "main-1"
+            },
+            "widget": {
+              "type": "string",
+              "pattern": "^[a-zA-Z_]\\w*$"
+            },
+            "method": {
+              "enum": [
+                "appendText"
+              ]
+            },
+            "args": {
+              "type": "array",
+              "maxItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
