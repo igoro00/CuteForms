@@ -15,7 +15,7 @@ Alternatively use **CuteForms: Create Project** in a trusted VS Code window. Cho
 
 ## 2. Design
 
-Open **forms/Main.ui**. If VS Code shows XML, use **Reopen Editor With → CuteForms Designer**. Drag a LineEdit, PushButton and TextEdit from the toolbox onto separate rows. Change their objectName fields to `input`, `readFile` and `output` respectively. Press Enter after each edit. Set the button text to **Read file**. Drag the lower-right handle to resize the output. Positions and sizes snap to the 10 px grid; hold Alt while dragging for pixel precision. Save.
+Open **forms/Main.ui**. If VS Code shows XML, use **Reopen Editor With → CuteForms Designer**. Drag a LineEdit, PushButton and TextEdit from the toolbox onto separate rows. Change their objectName fields to `input`, `readFile` and `output` respectively. Press Enter after each edit. Set the button text to **Read file**. Drag the lower-right handle to resize the output. Positions and sizes snap to the 10 px grid; hold Alt while dragging for pixel precision. Ctrl+click or drag a rectangle on empty space to select several controls, then drag, use the arrow keys (Alt for 1 px), Delete, Ctrl+C/X/V or Ctrl+D (duplicate). Copies get new names and no events. Save.
 
 The designer updates `src/generated/Main.generated.ts` from the open form as you edit. For example, drop a Label and `await this.label1.setText("Ready")` is available inside the form class immediately. You don't need to save or create a callback for the label.
 

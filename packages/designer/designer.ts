@@ -135,12 +135,32 @@ function place(item:HTMLElement, w:Pick<Widget,"x"|"y"|"width"|"height">) {
   item.style.height = w.height + "px";
 }
 
-function select(name:string) {
+// `selected` is the primary control (inspector); `group` holds every selected control.
+let group = new Set<string>();
+function select(name:string, names = name ? [name] : []) {
   selected = name;
-  for (const child of canvas.querySelectorAll<HTMLElement>("[data-widget]")) child.classList.toggle("selected",child.dataset.widget === selected);
-  const widget = widgets.find(w=>w.name===selected);
-  footer.textContent = widget ? widget.name + "   ·   " + widget.width + " × " + widget.height + "   ·   (" + widget.x + ", " + widget.y + ")" : "Absolute positioning   ·   Use Qt Designer for layouts";
-  inspect(widget);
+  group = new Set(names);
+  for (const child of canvas.querySelectorAll<HTMLElement>("[data-widget]")) {
+    child.classList.toggle("selected",child.dataset.widget === selected);
+    child.classList.toggle("grouped",group.has(child.dataset.widget!) && child.dataset.widget !== selected);
+  }
+  const widget = group.size === 1 ? widgets.find(w=>w.name===selected) : undefined;
+  footer.textContent = widget ? widget.name + "   ·   " + widget.width + " × " + widget.height + "   ·   (" + widget.x + ", " + widget.y + ")"
+    : group.size > 1 ? group.size + " controls selected   ·   Arrows move, Delete removes, Ctrl+C/X/V/D"
+    : "Absolute positioning   ·   Use Qt Designer for layouts";
+  if (group.size > 1) {
+    aside.replaceChildren();
+    element("h3",aside,group.size + " controls");
+    element("p",aside,"Drag one to move all. Ctrl+click toggles a control. Select one control to edit its properties.");
+    element("button",aside,"Delete controls").onclick=()=>send("deleteMany",{names:[...group]});
+  } else inspect(widget);
+}
+
+const editable = () => widgets.slice(1).filter(w=>w.editable);
+function moveGroup(dx:number, dy:number) {
+  const changes = editable().filter(w=>group.has(w.name)).map(w=>({name:w.name,patch:{x:Math.max(0,w.x+dx),y:Math.max(0,w.y+dy)}}));
+  if (changes.some(c=>c.patch.x!==widgets.find(w=>w.name===c.name)!.x || c.patch.y!==widgets.find(w=>w.name===c.name)!.y))
+    send("batch",{changes});
 }
 
 // Approximate look only; Preview shows the real Qt rendering.
@@ -157,24 +177,31 @@ function label(w:Widget) {
 function control(w:Widget) {
   const item = element("div",canvas);
   element("span",item,label(w)).classList.toggle("placeholder", !w.text && !!w.placeholderText);
-  if (w.toolTip) item.title = w.toolTip;
+
   if (w.className === "QProgressBar")
     item.style.setProperty("--fill", Math.max(0, Math.min(100, 100 * (w.value - w.minimum) / Math.max(1, w.maximum - w.minimum))) + "%");
   const handle = element("i",item);
   handle.className = "resize";
   item.dataset.widget = w.name;
   item.className = "control " + w.className;
-  item.title = w.name + (w.visible ? "" : " (hidden)");
+  item.title = w.name + (w.visible ? "" : " (hidden)") + (w.toolTip ? "\n" + w.toolTip : "");
   item.classList.toggle("muted",!w.enabled);
   item.classList.toggle("hidden",!w.visible);
   place(item,w);
   item.ondblclick = () => {if(metadata[w.className]?.signal) send("handler",{name:w.name});};
   item.onpointerdown = e=>{
     if (e.button !== 0) return;
-    select(w.name);
+    if (e.ctrlKey || e.shiftKey) {
+      const names = new Set(group);
+      if (names.has(w.name)) names.delete(w.name); else names.add(w.name);
+      return select(names.has(w.name) ? w.name : [...names].at(-1) ?? "", [...names]);
+    }
+    select(w.name, group.has(w.name) ? [...group] : [w.name]);
     const resize = e.target === handle;
     item.setPointerCapture(e.pointerId);
     let patch:Partial<Widget> = {};
+    let ddx = 0, ddy = 0;
+    const others = editable().filter(o=>group.has(o.name) && o.name !== w.name);
     item.onpointermove = move=>{
       const dx = Math.round(move.clientX-e.clientX);
       const dy = Math.round(move.clientY-e.clientY);
@@ -182,12 +209,19 @@ function control(w:Widget) {
       patch = resize ? {width:Math.max(4,g(w.x+w.width+dx)-w.x),height:Math.max(4,g(w.y+w.height+dy)-w.y)} :
         {x:Math.max(0,g(w.x+dx)),y:Math.max(0,g(w.y+dy))};
       place(item,{...w,...patch});
+      // The grabbed control snaps; the rest of the selection keeps its offsets.
+      if (!resize) {
+        ddx = patch.x! - w.x; ddy = patch.y! - w.y;
+        for (const o of others)
+          place(canvas.querySelector<HTMLElement>(`[data-widget="${o.name}"]`)!,{...o,x:Math.max(0,o.x+ddx),y:Math.max(0,o.y+ddy)});
+      }
     };
     item.onpointerup = () => {
       item.onpointermove = null;
-      if(Object.entries(patch).some(([k,v])=>w[k as keyof Widget]!==v)) send("update",{patch});
+      if (!resize && others.length) { if (ddx || ddy) moveGroup(ddx,ddy); }
+      else if(Object.entries(patch).some(([k,v])=>w[k as keyof Widget]!==v)) send("update",{patch});
     };
-    item.onpointercancel = () => {item.onpointermove=null; place(item,w);};
+    item.onpointercancel = () => {item.onpointermove=null; place(item,w); others.forEach(o=>place(canvas.querySelector<HTMLElement>(`[data-widget="${o.name}"]`)!,o));};
   };
 }
 
@@ -230,10 +264,65 @@ function toolbox() {
   }
 }
 
-canvas.onpointerdown = e=>{if(e.target===canvas) select("");};
+// Drag on empty canvas to select every control the rectangle touches.
+canvas.onpointerdown = e=>{
+  if (e.target!==canvas || e.button !== 0) return;
+  select("");
+  const origin = canvas.getBoundingClientRect();
+  const band = element("div",canvas);
+  band.className = "band";
+  canvas.setPointerCapture(e.pointerId);
+  const box = (m:PointerEvent) => ({x:Math.min(e.clientX,m.clientX)-origin.x, y:Math.min(e.clientY,m.clientY)-origin.y,
+    width:Math.abs(m.clientX-e.clientX), height:Math.abs(m.clientY-e.clientY)});
+  canvas.onpointermove = m=>place(band,box(m));
+  canvas.onpointerup = m=>{
+    canvas.onpointermove = null;
+    band.remove();
+    const r = box(m);
+    const hit = editable().filter(w=>w.x < r.x+r.width && r.x < w.x+w.width && w.y < r.y+r.height && r.y < w.y+w.height).map(w=>w.name);
+    select(hit.at(-1) ?? "", hit);
+  };
+};
 caption.onclick = ()=>select("");
+const typing = (e:Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
 document.addEventListener("keydown",e=>{
-  if (selected && e.key==="Delete" && !(e.target instanceof HTMLInputElement)) send("delete");
+  if (typing(e)) return;
+  const names = [...group];
+  if (e.key==="Delete" && names.length) send("deleteMany",{names});
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="a") {
+    e.preventDefault();
+    const all = editable().map(w=>w.name);
+    select(all.at(-1) ?? "", all);
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="d" && names.length) {
+    e.preventDefault();
+    send("duplicate",{names});
+  } else if (e.key.startsWith("Arrow") && names.length) {
+    e.preventDefault();
+    const step = e.altKey ? 1 : 10;
+    moveGroup(e.key==="ArrowLeft" ? -step : e.key==="ArrowRight" ? step : 0, e.key==="ArrowUp" ? -step : e.key==="ArrowDown" ? step : 0);
+  }
+});
+// Real clipboard events, so VS Code's own Copy/Cut/Paste work and controls can move between forms.
+const clipboardFormat = "application/x-cuteforms+json";
+function copy(e:ClipboardEvent) {
+  if (typing(e) || !group.size) return;
+  e.preventDefault();
+  const text = JSON.stringify({cuteforms:1,widgets:editable().filter(w=>group.has(w.name))});
+  e.clipboardData!.setData("text/plain",text);
+  e.clipboardData!.setData(clipboardFormat,text);
+  if (e.type === "cut") send("deleteMany",{names:[...group]});
+}
+document.addEventListener("copy",copy);
+document.addEventListener("cut",copy);
+document.addEventListener("paste",e=>{
+  if (typing(e)) return;
+  const text = e.clipboardData?.getData(clipboardFormat) || e.clipboardData?.getData("text/plain") || "";
+  try {
+    const data = JSON.parse(text);
+    if (data?.cuteforms !== 1 || !Array.isArray(data.widgets)) return;
+    e.preventDefault();
+    send("paste",{widgets:data.widgets});
+  } catch { /* not ours */ }
 });
 for (const id of ["run","preview","publish"]) document.querySelector<HTMLButtonElement>("#"+id)!.onclick = ()=>send(id);
 window.addEventListener("message",e=>{
@@ -268,7 +357,11 @@ window.addEventListener("message",e=>{
     if (form.window) resizeWindow(form,form.window);
     items.filter(w=>w.editable).forEach(control);
   }
-  const name = data.selection ?? selected;
-  select(items.some(w=>w.name===name) ? name : "");
+  // The host may choose a selection (one name or several); otherwise keep ours.
+  const wanted:string[] = Array.isArray(data.selection) ? data.selection
+    : typeof data.selection === "string" ? [data.selection] : [...group];
+  const names = wanted.filter(n => items.some(w=>w.name===n));
+  const primary = names.includes(selected) && data.selection === undefined ? selected : names.at(-1) ?? "";
+  select(primary, names);
 });
 send("ready");

@@ -72,6 +72,27 @@ try{
    await mouse.click(...await point("[data-widget=spinBox1]"));
    await mouse.click(...await point("input[name=value]"));
    await page.keyboard.press("Control+a");await page.keyboard.insertText("7");await page.keyboard.press("Enter");
+ }else if(process.argv[2]==="multiMove"){
+   await mouse.click(...await point("[data-widget=comboBox1]"));
+   await page.keyboard.down("Control");
+   await mouse.click(...await point("[data-widget=spinBox1]"));
+   await page.keyboard.up("Control");
+   const [x,y]=await point("[data-widget=comboBox1]");
+   await mouse.move(x,y);await mouse.down();await mouse.move(x+40,y,{steps:10});await mouse.up();
+   await delay(400);
+   await page.keyboard.press("ArrowDown");
+ }else if(process.argv[2]==="duplicate"){
+   await page.keyboard.press("Control+d");
+ }else if(process.argv[2]==="clipboard"){
+   await mouse.click(...await point("[data-widget=listWidget1]"));
+   await page.keyboard.press("Control+c");
+   await delay(200);
+   await page.keyboard.press("Control+v");
+ }else if(process.argv[2]==="band"){
+   const [x,y]=await point("#canvas",260,250);
+   await mouse.move(x,y);await mouse.down();await mouse.move(x+260,y+95,{steps:10});await mouse.up();
+   await delay(200);
+   await page.keyboard.press("Delete");
  }else if(process.argv[2]==="renameLabel"){
    await mouse.click(...await point("[data-widget=label1]"));
    await mouse.click(...await point("[name=name]"));

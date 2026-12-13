@@ -24,8 +24,8 @@ Controls and dialogs
 
 Designer
 - [x] Snap to grid while dragging and resizing (10 px, hold Alt for pixel precision).
-- [ ] Multi-selection, moving several controls, delete selection.
-- [ ] Clipboard: copy, cut, paste, duplicate.
+- [x] Multi-selection (Ctrl/Shift+click, rectangle, Ctrl+A), moving several controls, arrow-key nudging, delete selection.
+- [x] Clipboard: copy, cut, paste (also between forms), duplicate (Ctrl+D).
 - [ ] Layout editing: horizontal, vertical and grid layouts.
 - [ ] Robust external-edit handling (Designer saves while the form has unsaved designer edits).
 

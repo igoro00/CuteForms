@@ -146,7 +146,23 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   requireTrust();
   const view = panel.webview;
   const root = projectRoot(doc.fileName);
-  let selection: string | undefined;
+  let selection: string | string[] | undefined;
+  // A deleted widget can still own an event. Do not silently attach its
+  // callback to a new control when reusing an automatic name.
+  function reservedNames(widgets: Widget[]) {
+    const reserved = new Set(widgets.map(w=>w.name));
+    if (root) {
+      const project = readProject(root);
+      if (project.ui === doc.fileName) for (const binding of project.bindings) reserved.add(binding.widget);
+    }
+    return reserved;
+  }
+  function freshName(className: string, reserved: Set<string>) {
+    const stem = className[1].toLowerCase()+className.slice(2);
+    let index = 1;
+    while (reserved.has(stem+index)) ++index;
+    return stem+index;
+  }
   let draftTypes = false;
   let sourceDiagnostics = new Set<string>();
   function syncTypes(xml?: string) {
@@ -270,18 +286,39 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
           const meta = registry[m.className];
           if (typeof m.className !== "string" || !meta) throw Error("Unsupported control");
           const pos = patch({x:m.x,y:m.y});
-          const stem = m.className[1].toLowerCase()+m.className.slice(2);
-          // A deleted widget can still own an event. Do not silently attach
-          // its callback to a new control when reusing an automatic name.
-          const reserved = new Set(widgets.map(w=>w.name));
-          if (root) {
-            const project = readProject(root);
-            if (project.ui === doc.fileName) for (const binding of project.bindings) reserved.add(binding.widget);
-          }
-          let index = 1;
-          while (reserved.has(stem+index)) ++index;
-          selection = stem+index;
+          selection = freshName(m.className, reservedNames(widgets));
           next = addWidget(xml,newWidget(m.className,selection!,pos.x!,pos.y!));
+        } else if (m.action === "batch") {
+          if (!Array.isArray(m.changes) || m.changes.length > 1000) throw Error("Invalid update");
+          next = xml;
+          for (const c of m.changes) next = updateWidget(next, String(c?.name), patch(c?.patch));
+        } else if (m.action === "deleteMany") {
+          if (!Array.isArray(m.names) || !m.names.length) throw Error("Select controls first.");
+          next = xml;
+          for (const name of m.names) next = deleteWidget(next, String(name));
+          selection = "";
+        } else if (m.action === "duplicate" || m.action === "paste") {
+          // Copies get new automatic names and no events; duplicates sit 10 px lower right.
+          const sources:Widget[] = m.action === "duplicate"
+            ? (Array.isArray(m.names) ? m.names : []).map((n:unknown)=>widgets.find(w=>w.name===n && w.editable)!).filter(Boolean)
+            : Array.isArray(m.widgets) ? m.widgets.slice(0,1000) : [];
+          if (!sources.length) throw Error("Nothing to paste.");
+          const reserved = reservedNames(widgets);
+          const offset = m.action === "duplicate" || sources.every(s=>widgets.some(w=>w.x===s?.x && w.y===s?.y)) ? 10 : 0;
+          const added:string[] = [];
+          next = xml;
+          for (const source of sources) {
+            if (!source || typeof source.className !== "string" || !registry[source.className]) throw Error("Unsupported control");
+            const name = freshName(source.className, reserved);
+            reserved.add(name);
+            const fields = registry[source.className].properties.map(k=>[k,(source as Record<string,unknown>)[k]]);
+            const copy = {...newWidget(source.className,name,0,0),
+              ...patch(Object.fromEntries(fields.filter(([,v])=>v !== undefined))),
+              ...patch({x:source.x+offset,y:source.y+offset,width:source.width,height:source.height})};
+            next = addWidget(next,copy);
+            added.push(name);
+          }
+          selection = added;
         } else {
           if (!widget?.editable) throw Error("Select an editable widget first.");
           if (m.action === "handler" || m.action === "rename" && root && typeof m.value === "string" &&
