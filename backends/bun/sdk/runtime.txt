@@ -65,6 +65,9 @@ export function control(widget: string) {
     setCurrentRow: (value: number) => set("currentRow", value),
     /** Text edits only: append plain text at the end and scroll to it. */
     appendText: (text: string) => rpc<void>("widget.invoke", { formId, widget, method: "appendText", args: [text] }),
+    getTabs: () => get<string[]>("tabs"),
+    /** Renames pages; the number of pages is fixed by the designed form. */
+    setTabs: (value: readonly string[]) => set("tabs", [...value]),
     getColumns: () => get<string[]>("columns"),
     setColumns: (value: readonly string[]) => set("columns", [...value]),
     getRows: () => get<string[][]>("rows"),

@@ -38,6 +38,11 @@ footer,#issues:not(:empty) { padding:6px 12px;background:var(--vscode-editorWidg
 .QPushButton { background:linear-gradient(#fff,#e4e6ea);justify-content:center }
 .QTextEdit { align-items:flex-start }
 .placeholder { opacity:.5 }
+.QTabWidget { border:1px solid #aeb6bf;flex-direction:column;align-items:stretch }
+.tabbar { display:flex;gap:1px;background:#e4e6ea }
+.tabbar button { padding:2px 8px;border-radius:0;background:transparent;color:#1e242b }
+.tabbar button.current { background:white }
+.page { position:absolute;left:0;right:0;top:24px;bottom:0;background:white }
 .QGroupBox { border:1px solid #aeb6bf;border-radius:4px;align-items:flex-start;overflow:hidden }
 .QGroupBox > span { padding:0 6px;font-weight:600 }
 .QTableWidget,.QListWidget { background:white;border:1px solid #aeb6bf;padding:2px 4px;align-items:flex-start;line-height:1.5 }

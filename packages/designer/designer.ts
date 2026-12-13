@@ -180,7 +180,7 @@ function label(w:Widget) {
 
 // The innermost group box under a point (excluding one control and its contents), else the form.
 function containerAt(x:number, y:number, exclude?:HTMLElement) {
-  const boxes = [...canvas.querySelectorAll<HTMLElement>(".QGroupBox[data-widget]")]
+  const boxes = [...canvas.querySelectorAll<HTMLElement>(".QGroupBox[data-widget], .page[data-widget]:not([hidden])")]
     .filter(el => !(exclude && (el === exclude || exclude.contains(el))));
   const hit = boxes.reverse().find(el => {
     const r = el.getBoundingClientRect();
@@ -210,6 +210,27 @@ function control(w:Widget) {
   item.classList.toggle("muted",!w.enabled);
   item.classList.toggle("hidden",!w.visible);
   place(item,w);
+  if (w.className === "QTabWidget") {
+    // Tab bar plus one container per page; clicking a tab makes it current, as in Qt Designer.
+    const bar = element("div",item);
+    bar.className = "tabbar";
+    widgets.filter(p => p.parent === w.name && p.container).forEach((page, i) => {
+      const tab = element("button",bar,w.tabs[i] ?? page.name);
+      tab.dataset.tab = String(i);
+      tab.classList.toggle("current", i === w.currentIndex);
+      // Handled here: the control's own pointerdown would capture the pointer and swallow the click.
+      tab.onpointerdown = e => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        select(w.name);
+        if (i !== w.currentIndex) send("update",{name:w.name,patch:{currentIndex:i}});
+      };
+      const div = element("div",item);
+      div.className = "page";
+      div.dataset.widget = page.name;
+      div.hidden = i !== w.currentIndex;
+    });
+  }
   item.ondblclick = () => {if(metadata[w.className]?.signal) send("handler",{name:w.name});};
   item.onpointerdown = e=>{
     if (e.button !== 0) return;
@@ -309,7 +330,8 @@ canvas.onpointerdown = e=>{
     width:Math.abs(m.clientX-e.clientX), height:Math.abs(m.clientY-e.clientY)});
   canvas.onpointermove = m=>place(band,box(m));
   canvas.onpointerup = m=>{
-    canvas.onpointermove = null;
+    // One-shot: a leftover handler would clear the selection on every later click.
+    canvas.onpointermove = canvas.onpointerup = null;
 
     const r = band.getBoundingClientRect();
     // Screen rectangles, so controls inside group boxes are hit where they appear.

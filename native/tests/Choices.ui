@@ -41,6 +41,19 @@
     <property name="text"><string>W środku</string></property>
    </widget>
   </widget>
+  <widget class="QTabWidget" name="pages">
+   <property name="geometry"><rect><x>10</x><y>160</y><width>300</width><height>100</height></rect></property>
+   <property name="currentIndex"><number>1</number></property>
+   <widget class="QWidget" name="general">
+    <attribute name="title"><string>Ogólne</string></attribute>
+   </widget>
+   <widget class="QWidget" name="network">
+    <attribute name="title"><string>Sieć</string></attribute>
+    <widget class="QLineEdit" name="host">
+     <property name="geometry"><rect><x>5</x><y>5</y><width>120</width><height>24</height></rect></property>
+    </widget>
+   </widget>
+  </widget>
   <widget class="QProgressBar" name="progress">
    <property name="geometry"><rect><x>10</x><y>90</y><width>200</width><height>24</height></rect></property>
    <property name="maximum"><number>200</number></property>

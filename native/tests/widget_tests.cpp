@@ -118,6 +118,12 @@ private slots:
         QCOMPARE(read("rows", "items"), QJsonValue(QJsonArray{"Pierwszy", "Drugi"}));
         QCOMPARE(read("rows", "currentRow"), QJsonValue(1));
         QCOMPARE(read("grid", "columns"), QJsonValue(QJsonArray{"Imię", "Wiek"}));
+        QCOMPARE(read("pages", "tabs"), QJsonValue(QJsonArray{"Ogólne", "Sieć"}));
+        QCOMPARE(read("pages", "currentIndex"), QJsonValue(1));
+        QVERIFY(write("host", "text", "example.org").isNull());
+        QVERIFY(write("pages", "tabs", QJsonArray{"A", "B"}).isNull());
+        QCOMPARE(read("pages", "tabs"), QJsonValue(QJsonArray{"A", "B"}));
+        QVERIFY(write("pages", "tabs", QJsonArray{"Only"}).isUndefined());
         QCOMPARE(read("box", "text"), QJsonValue("Opcje"));
         QCOMPARE(read("inside", "text"), QJsonValue("W środku"));
         QVERIFY(write("box", "text", "Ustawienia").isNull());
@@ -162,6 +168,10 @@ private slots:
         QCOMPARE(read("rows", "items"), QJsonValue(QJsonArray{"Ż"}));
         QCOMPARE(read("rows", "currentRow"), QJsonValue(-1));
 
+        QVERIFY(write("pages", "currentIndex", 0).isNull());
+        QCOMPARE(events.last()["handler"].toString(), "Choices.pages_CurrentChanged");
+        QCOMPARE(events.last()["args"].toArray(), QJsonArray{0});
+        events.removeLast();
         // value 10, index 0, cleared (-1) and repopulated (0), cell (1, 2), list row 0, cleared (-1).
         QCOMPARE(events.size(), 7);
         QCOMPARE(events[4]["handler"].toString(), "Choices.grid_CellClicked");
@@ -181,12 +191,15 @@ private slots:
         QVERIFY(child.waitForFinished(5000));
         QCOMPARE(child.exitCode(), 0);
         const auto rendered = QJsonDocument::fromJson(child.readAll()).object()["widgets"].toArray();
-        QCOMPARE(rendered.size(), 7);
+        QCOMPARE(rendered.size(), 11);
         bool nested = false;
         for (auto w : rendered)
             if (w.toObject()["name"] == "inside")
                 nested = w.toObject()["parent"] == "box" && w.toObject()["x"].toInt() == 188;
         QVERIFY(nested);
+        QHash<QString, bool> hidden;
+        for (auto w : rendered) hidden[w.toObject()["name"].toString()] = w.toObject()["hidden"].toBool();
+        QVERIFY(hidden["general"] && !hidden["network"] && !hidden["host"]); // currentIndex 1
     }
 
     void windowConstraints() {

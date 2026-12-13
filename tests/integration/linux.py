@@ -42,11 +42,13 @@ CALLBACK = '''
   await this.grid.setRows([[title, "1"], ["only"]]);
   await this.box.setText(title);
   await this.inside.setChecked(true);
+  await this.pages.setCurrentIndex(1);
+  await this.onPage.setText(title);
   const proc = await this.runProcess(["sh", "-c", "printf 'one\\n'; printf 'two\\n' >&2; exit 4"], { output: this.log });
   await Bun.write(dir + "/choices", JSON.stringify([await this.pick.getItems(),
     await this.pick.getCurrentIndex(), await this.progress.getValue(), await this.rows.getItems(),
     await this.progress.getToolTip(), proc.exitCode, (await this.log.getText()).split("\\n").sort(), await this.grid.getRows(),
-    await this.box.getText(), await this.inside.getChecked()]));
+    await this.box.getText(), await this.inside.getChecked(), await this.pages.getTabs(), await this.onPage.getText()]));
   await Bun.write(dir + "/pid", String(process.pid));
 '''
 # Lifecycle: load before show, and veto the first user close.
@@ -54,6 +56,9 @@ MEMBERS = '''
   private closeAttempts = 0;
   override async onLoad() {
     await Bun.write(process.env.QTF_PROBE! + "/loaded", "1");
+  }
+  override async pages_CurrentChanged(index: number) {
+    await Bun.write(process.env.QTF_PROBE! + "/page", String(index));
   }
   override async rows_CurrentRowChanged(row: number) {
     await Bun.write(process.env.QTF_PROBE! + "/row", String(row));
@@ -150,7 +155,7 @@ def exercise(command, cwd, probe, xy, local=False):
             assert pid.exists(), "Bun callback did not finish"
             assert (probe / "result").read_text() == title
             assert (probe / "loaded").exists()
-            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42, ["Jeden", title], title, 4, ["", "one", "two"], [[title, "1"], ["only", ""]], title, True]
+            assert json.loads((probe / "choices").read_text()) == [["A", title], 1, 42, ["Jeden", title], title, 4, ["", "one", "two"], [[title, "1"], ["only", ""]], title, True, ["Jeden", "Dwa"], title]
             deadline = time.monotonic() + 5
             while not (probe / "count").exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
@@ -158,6 +163,9 @@ def exercise(command, cwd, probe, xy, local=False):
             while not (probe / "row").exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
             assert (probe / "row").read_text() == "1", "currentRowChanged(int) not dispatched"
+            while not (probe / "page").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert (probe / "page").read_text() == "1", "currentChanged(int) not dispatched"
             backend = Path("/proc", pid.read_text())
             assert backend.exists()
             close_window(window)
@@ -196,6 +204,14 @@ def run(root, local):
         rect = ET.SubElement(ET.SubElement(w, "property", {"name": "geometry"}), "rect")
         for k, v in zip("x y width height".split(), [x, y, 150, 60 if w is box else 24]):
             ET.SubElement(rect, k).text = str(v)
+    pages = ET.SubElement(form.find("widget"), "widget", {"class": "QTabWidget", "name": "pages"})
+    for i, title in enumerate(["Jeden", "Dwa"]):
+        page = ET.SubElement(pages, "widget", {"class": "QWidget", "name": f"page{i}"})
+        ET.SubElement(ET.SubElement(page, "attribute", {"name": "title"}), "string").text = title
+    ET.SubElement(page, "widget", {"class": "QLineEdit", "name": "onPage"})
+    rect = ET.SubElement(ET.SubElement(pages, "property", {"name": "geometry"}), "rect")
+    for k, v in zip("x y width height".split(), [400, 100, 200, 100]):
+        ET.SubElement(rect, k).text = str(v)
     form.write(ui, encoding="utf-8")
     location = cli(project, "handler", "ensure", "Main", "btnRun", "clicked")
     assert location["created"]

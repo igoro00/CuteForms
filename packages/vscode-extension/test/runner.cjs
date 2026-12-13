@@ -132,6 +132,16 @@ exports.run=async function() {
   assert.equal(doc.getText(),inside);
   assert(await doc.save());
   console.log("Group box: drop into, drag out, undo passed");
+  await mouse("tabs");
+  const tabsXml=doc.getText();
+  assert.equal(parentOf(tabsXml,"checkBox2"),"tab2");
+  assert.deepEqual(["tab1","tab2","tab3"].map(n=>parentOf(tabsXml,n)),["tabWidget1","tabWidget1","tabWidget1"],
+    tabsXml.slice(tabsXml.indexOf('name="tabWidget1"'), tabsXml.indexOf('name="tabWidget1"')+900));
+  assert.match(tabsXml,/<attribute name="title"><string>Sieć &amp; Co<\/string><\/attribute>/);
+  assert.match(tabsXml,/<widget class="QTabWidget" name="tabWidget1">[\s\S]*?<property name="currentIndex"><number>0<\/number>/);
+  assert.match(readFileSync(generated,"utf8"),/\["tabWidget1"\].*"setTabs"/);
+  assert(await doc.save());
+  console.log("Tab widget: switch page, drop onto a page, add a page passed");
   await mouse("window");
   const resized=doc.getText();
   assert.match(resized,/<string>Reader &amp; Writer<\/string>/);

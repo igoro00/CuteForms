@@ -5,6 +5,7 @@
     {"widget":"pick", "signal":"currentIndexChanged(int)", "handler":"Choices.pick_CurrentIndexChanged"},
     {"widget":"count", "signal":"valueChanged(int)", "handler":"Choices.count_ValueChanged"},
     {"widget":"rows", "signal":"currentRowChanged(int)", "handler":"Choices.rows_CurrentRowChanged"},
-    {"widget":"grid", "signal":"cellClicked(int,int)", "handler":"Choices.grid_CellClicked"}
+    {"widget":"grid", "signal":"cellClicked(int,int)", "handler":"Choices.grid_CellClicked"},
+    {"widget":"pages", "signal":"currentChanged(int)", "handler":"Choices.pages_CurrentChanged"}
   ]
 }

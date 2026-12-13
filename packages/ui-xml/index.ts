@@ -29,6 +29,9 @@ export type Widget = {
   items: string[];
   columns: string[];
   rows: string[][];
+  tabs: string[];
+  /** Controls can be dropped into it: the form, a group box or a tab page. */
+  container: boolean;
   toolTip: string;
   placeholderText: string;
   readOnly: boolean;
@@ -50,7 +53,7 @@ type Metadata = {
 
 // How each supported property is stored in Qt Designer XML.
 export const propertyTypes: Record<string, "string" | "bool" | "number" | "items" | "rows"> = {
-  columns: "items", rows: "rows",
+  columns: "items", rows: "rows", tabs: "items",
   text: "string", enabled: "bool", visible: "bool", checked: "bool",
   minimum: "number", maximum: "number", value: "number", currentIndex: "number", currentRow: "number", items: "items",
   toolTip: "string", placeholderText: "string", readOnly: "bool",
@@ -75,6 +78,8 @@ export const registry: Record<string, Metadata> = Object.assign(Object.create(nu
   QTableWidget: { width: 300, height: 150, text: "", signal: "cellClicked(int,int)", params: ["row: number", "column: number"],
     properties: ["enabled", "visible", "toolTip", "columns", "rows"],
     defaults: { columns: ["Column 1", "Column 2"], rows: [["", ""], ["", ""]] } },
+  QTabWidget: { width: 300, height: 200, text: "", signal: "currentChanged(int)", params: ["index: number"],
+    properties: ["enabled", "visible", "toolTip", "tabs", "currentIndex"], defaults: { tabs: ["Tab 1", "Tab 2"], currentIndex: 0 } },
   QGroupBox: { width: 220, height: 140, text: "GroupBox", signal: null, params: [],
     properties: ["enabled", "visible", "text", "toolTip"] },
   QListWidget: { width: 200, height: 120, text: "", signal: "currentRowChanged(int)", params: ["row: number"],
@@ -85,7 +90,7 @@ export function newWidget(className: string, name: string, x: number, y: number)
   const meta = registry[className];
   if (!meta) throw Error("Unsupported control");
   return { name, className, x, y, width: meta.width, height: meta.height, text: meta.text, editable: true,
-    parent: "", enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], columns: [], rows: [], toolTip: "", placeholderText: "", readOnly: false,
+    parent: "", enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], columns: [], rows: [], tabs: [], container: className === "QGroupBox", toolTip: "", placeholderText: "", readOnly: false,
     ...meta.defaults };
 }
 
@@ -150,8 +155,12 @@ function parse(xml: string) {
     if (at) owner.set(node, at);
   }
   const direct = (node: Element) => up.get(node) === owner.get(node);
+  const free = (node: Element) => !node.children.some(c => c.tag === "layout") && direct(node);
+  // A tab page is a plain QWidget directly inside a tab widget we can edit.
+  const page = (node: Element) => node.attrs.class === "QWidget" && owner.get(node)?.attrs.class === "QTabWidget" &&
+    up.get(node) === owner.get(node) && free(owner.get(node)!) && container(owner.get(owner.get(node)!));
   const container = (node: Element | undefined): boolean => !node ? false : node === root ? absolute
-    : node.attrs.class === "QGroupBox" && !node.children.some(c => c.tag === "layout") && direct(node) && container(owner.get(node));
+    : ((node.attrs.class === "QGroupBox" && container(owner.get(node))) || page(node)) && free(node);
   const widgets = nodes.map((node): Widget => {
     const { name, class: className } = node.attrs;
     if (!name || !className) throw Error("Missing widget name or class");
@@ -179,6 +188,9 @@ function parse(xml: string) {
     };
     const cellText = (e: Element) => property(e, "text")?.children.find(c => c.tag === "string")?.text ?? "";
     const table = className === "QTableWidget";
+    const pages = className === "QTabWidget" ? node.children.filter(c => c.tag === "widget") : [];
+    const tabs = pages.map(p => p.children.find(c => c.tag === "attribute" && c.attrs.name === "title")
+      ?.children.find(c => c.tag === "string")?.text ?? "");
     const items = table ? [] : node.children.filter(c => c.tag === "item").map(cellText);
     const columns = table ? node.children.filter(c => c.tag === "column").map(cellText) : [];
     const rows: string[][] = table ? node.children.filter(c => c.tag === "row").map(() => columns.map(() => "")) : [];
@@ -195,8 +207,8 @@ function parse(xml: string) {
       text: property(node, textKey(className))?.children.find(c => c.tag === "string")?.text ?? "",
       enabled: flag("enabled", true), visible: flag("visible", true), checked: flag("checked", false),
       minimum: int("minimum", 0), maximum: int("maximum", className === "QProgressBar" ? 100 : 99),
-      value: int("value", 0), currentIndex: int("currentIndex", className === "QComboBox" && items.length ? 0 : -1),
-      currentRow: int("currentRow", -1), items, columns, rows,
+      value: int("value", 0), currentIndex: int("currentIndex", (className === "QComboBox" && items.length) || pages.length ? 0 : -1),
+      currentRow: int("currentRow", -1), items, columns, rows, tabs, container: container(node),
       toolTip: string("toolTip"), placeholderText: string("placeholderText"), readOnly: flag("readOnly", false),
     };
     if (node === root && absolute) {
@@ -230,10 +242,8 @@ function containerNode(parsed: ReturnType<typeof parse>, parent: string) {
     return parsed.root;
   }
   const index = parsed.widgets.findIndex(w => w.name === parent);
-  const node = parsed.nodes[index];
-  if (!node || node.attrs.class !== "QGroupBox" || !parsed.widgets[index].editable ||
-      node.children.some(c => c.tag === "layout")) unsafe("Unsupported container " + parent);
-  return node;
+  if (!parsed.widgets[index]?.container) unsafe("Unsupported container " + parent);
+  return parsed.nodes[index];
 }
 
 function appendChild(xml: string, target: Element, text: string): Edit {
@@ -407,6 +417,33 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
   let additions = "";
   let items: string[] | undefined;
   let tableChanged = false;
+  // Rename tab pages in place, append new empty pages, remove trailing empty pages.
+  function tabEdits(titles: string[]) {
+    const pages = node.children.filter(c => c.tag === "widget");
+    const names = new Set(widgets.map(w => w.name));
+    let added = "";
+    titles.forEach((title, i) => {
+      const page = pages[i];
+      if (!page) {
+        let n = i + 1;
+        while (names.has("tab" + n)) n++;
+        names.add("tab" + n);
+        added += `<widget class="QWidget" name="tab${n}"><attribute name="title"><string>${escape(title)}</string></attribute></widget>\n`;
+        return;
+      }
+      const attr = page.children.find(c => c.tag === "attribute" && c.attrs.name === "title");
+      const field = attr?.children.find(c => c.tag === "string");
+      if (field) edits.push(scalar(xml, field, escape(title)));
+      else if (!attr) edits.push(insert(xml, page, `<attribute name="title"><string>${escape(title)}</string></attribute>\n`));
+      else unsafe("Unsupported tab title");
+    });
+    for (const page of pages.slice(titles.length)) {
+      if (page.children.some(c => c.tag !== "attribute")) throw Error(`Tab ${page.attrs.name} still has controls. Move or delete them first`);
+      edits.push({ from: page.start, to: page.end, text: "" });
+    }
+    // New pages go after the existing ones, in one edit to keep their order.
+    if (added) edits.push(appendChild(xml, node, added));
+  }
 
   const next = { ...current, ...patch };
   const changed = geometry.filter(key => Object.hasOwn(patch, key));
@@ -450,6 +487,7 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
       if (kind === "items" ? !strings(value) : !Array.isArray(value) || value.length > 10000 || !value.every(strings))
         throw Error("Invalid " + key);
       if (key === "items") items = value as string[];
+      else if (key === "tabs") tabEdits(value as string[]);
       else tableChanged = true;
       continue;
     }
@@ -510,8 +548,9 @@ export function deleteWidget(xml: string, name: string): string {
   const node = nodes[index];
   // A group box goes with its contents, if every one of them is a simple control.
   const inside = nodes.filter(n => n.start >= node?.start && n.end <= node?.end);
-  if (!node || inside.some(n => !widgets[nodes.indexOf(n)]?.editable ||
-      n.children.some(c => !["property", "item", "row", "column", "widget"].includes(c.tag))))
+  const ok = (w?: Widget) => w && (w.editable || (w.container && !!w.parent));
+  if (!node || !widgets[index].editable || inside.some(n => !ok(widgets[nodes.indexOf(n)]) ||
+      n.children.some(c => !["property", "item", "row", "column", "widget", "attribute"].includes(c.tag))))
     unsafe("Only simple absolute widgets may be deleted");
   for (const n of inside) checkReferences(elements, n.attrs.name);
   return xml.slice(0, node.start) + xml.slice(node.end);

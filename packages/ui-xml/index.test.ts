@@ -30,20 +30,20 @@ test("toolbox widgets support typed edits and XML text", () => {
     const name = "my" + className;
     const label = metadata.properties.includes("text") ? "漢字 <☃🎈> & żółć" : "";
     text = addWidget(text, { ...newWidget(className, name, 5, 6), text: label });
-    expect(parseUi(text).at(-1)).toMatchObject({ ...newWidget(className, name, 5, 6), text: label });
+    expect(parseUi(text).find(w => w.name === name)).toMatchObject({ ...newWidget(className, name, 5, 6), text: label });
     text = updateWidget(text, name, { width: 61, x: 42, name: name + "2", visible: false });
-    expect(parseUi(text).at(-1)).toMatchObject({
+    expect(parseUi(text).find(w => w.name === name + "2")).toMatchObject({
       name: name + "2", className, width: 61, x: 42, visible: false, text: label,
     });
   }
-  expect(parseUi(text)).toHaveLength(Object.keys(registry).length + 1);
+  expect(parseUi(text).filter(w => w.editable)).toHaveLength(Object.keys(registry).length);
   text = updateWidget(text, "myQCheckBox2", { checked: true, enabled: false });
   expect(parseUi(text).find(w => w.name === "myQCheckBox2")).toMatchObject({ checked: true, enabled: false });
   expect(() => updateWidget(text, "myQLabel2", { checked: true })).toThrow();
   expect(() => updateWidget(text, "myQLabel2", { name: "Main" })).toThrow();
   expect(() => updateWidget(text, "myQLabel2", { name: 'foo"z' })).toThrow();
   expect(() => updateWidget(text, "myQLabel2", { y: NaN })).toThrow();
-  expect(parseUi(deleteWidget(text, "myQLabel2"))).toHaveLength(Object.keys(registry).length);
+  expect(parseUi(deleteWidget(text, "myQLabel2")).filter(w => w.editable)).toHaveLength(Object.keys(registry).length - 1);
   // Combo box items round-trip as Qt <item> elements, including XML-special text.
   text = updateWidget(text, "myQComboBox2", { items: ["Jeden", "A & <B>", ""], currentIndex: 1 });
   expect(parseUi(text).find(w => w.name === "myQComboBox2")).toMatchObject({ items: ["Jeden", "A & <B>", ""], currentIndex: 1 });
@@ -102,4 +102,21 @@ test("group boxes hold controls with relative coordinates; moving preserves the 
   expect(parseUi(deleteWidget(nested, "box")).map(w => w.name)).toEqual(["Main"]);
   const laidOut = xml.replace("/>", '><widget class="QGroupBox" name="g"><layout class="QVBoxLayout" name="l"/></widget></widget>');
   expect(() => addWidget(laidOut, { ...newWidget("QLabel", "x", 0, 0), parent: "g" })).toThrow(/container/);
+});
+
+test("tab widgets: pages are containers; titles add, rename and remove empty pages", () => {
+  let text = addWidget(xml, newWidget("QTabWidget", "tabs", 10, 10));
+  expect(parseUi(text).find(w => w.name === "tabs")).toMatchObject({ tabs: ["Tab 1", "Tab 2"], currentIndex: 0 });
+  expect(parseUi(text).filter(w => w.parent === "tabs").map(w => [w.name, w.container, w.editable]))
+    .toEqual([["tab1", true, false], ["tab2", true, false]]);
+  text = addWidget(text, { ...newWidget("QPushButton", "go", 5, 5), parent: "tab2" });
+  expect(parseUi(text).find(w => w.name === "go")).toMatchObject({ parent: "tab2", editable: true });
+  text = updateWidget(text, "tabs", { tabs: ["Ogólne & <A>", "Sieć", "Nowa"], currentIndex: 2 });
+  expect(parseUi(text).find(w => w.name === "tabs")).toMatchObject({ tabs: ["Ogólne & <A>", "Sieć", "Nowa"], currentIndex: 2 });
+  expect(parseUi(text).filter(w => w.parent === "tabs").map(w => w.name)).toEqual(["tab1", "tab2", "tab3"]);
+  expect(() => updateWidget(text, "tabs", { tabs: ["Only"] })).toThrow(/tab2 still has controls/);
+  const moved = moveWidget(text, "go", "tab3", 1, 2);
+  expect(parseUi(updateWidget(moved, "tabs", { tabs: ["A", "B", "C"] })).find(w => w.name === "go")!.parent).toBe("tab3");
+  expect(parseUi(updateWidget(text, "tabs", { tabs: ["A", "B"] })).find(w => w.name === "go")!.parent).toBe("tab2");
+  expect(parseUi(deleteWidget(text, "tabs")).map(w => w.name)).toEqual(["Main"]);
 });

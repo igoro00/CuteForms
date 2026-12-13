@@ -135,7 +135,7 @@ function patch(value:unknown):Partial<Widget> {
     if (["text","toolTip","placeholderText"].includes(k) && typeof v === "string" && v.length <= 65536) continue;
     if (["enabled","visible","checked","readOnly"].includes(k) && typeof v === "boolean") continue;
     if (["value","minimum","maximum","currentIndex","currentRow"].includes(k) && Number.isInteger(v)) continue;
-    if ((k === "items" || k === "columns") && Array.isArray(v) && v.every(i => typeof i === "string")) continue;
+    if ((k === "items" || k === "columns" || k === "tabs") && Array.isArray(v) && v.every(i => typeof i === "string")) continue;
     if (k === "rows" && Array.isArray(v) && v.every(r => Array.isArray(r) && r.every(i => typeof i === "string"))) continue;
     if (["x","y","width","height"].includes(k) && Number.isSafeInteger(v) && Math.abs(v)<=32767) continue;
     throw Error("Unsupported widget property " + k);
@@ -318,7 +318,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
             reserved.add(name);
             const fields = registry[source.className].properties.map(k=>[k,(source as Record<string,unknown>)[k]]);
             // Keep the group box if this form has it (duplicate, paste into the same form).
-            const parent = widgets.some(w=>w.name===source.parent && w.className==="QGroupBox" && w.editable) ? source.parent : "";
+            const parent = widgets.some(w=>w.name===source.parent && w.container) ? source.parent : "";
             const copy = {...newWidget(source.className,name,0,0), parent,
               ...patch(Object.fromEntries(fields.filter(([,v])=>v !== undefined))),
               ...patch({x:source.x+offset,y:source.y+offset,width:source.width,height:source.height})};

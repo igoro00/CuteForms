@@ -108,6 +108,19 @@ try{
    const [x,y]=await point("[data-widget=label2]");
    const [tx,ty]=await point("#canvas",300,200);
    await mouse.move(x,y);await mouse.down();await mouse.move(tx,ty,{steps:12});await mouse.up();
+ }else if(process.argv[2]==="tabs"){
+   await mouse.move(...await point("[data-tool=QTabWidget]"));await mouse.down();
+   await mouse.move(...await point("#canvas",400,20),{steps:16});await mouse.up();
+   await delay(400);
+   await mouse.click(...await point("[data-widget=tabWidget1] [data-tab='1']"));
+   await delay(400);
+   await mouse.move(...await point("[data-tool=QCheckBox]"));await mouse.down();
+   await mouse.move(...await point("#canvas",420,80),{steps:16});await mouse.up();
+   await delay(400);
+   await mouse.click(...await point("[data-widget=tabWidget1] [data-tab='0']"));
+   await delay(400);
+   await mouse.click(...await point("textarea[name=tabs]"));
+   await page.keyboard.press("Control+a");await page.keyboard.insertText("Ogólne\nSieć & Co\nTrzecia");await page.keyboard.press("Control+Enter");
  }else if(process.argv[2]==="renameLabel"){
    await mouse.click(...await point("[data-widget=label1]"));
    await mouse.click(...await point("[name=name]"));

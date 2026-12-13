@@ -26,7 +26,8 @@
               "currentIndexChanged(int)",
               "valueChanged(int)",
               "currentRowChanged(int)",
-              "cellClicked(int,int)"
+              "cellClicked(int,int)",
+              "currentChanged(int)"
             ]
           },
           "handler": {

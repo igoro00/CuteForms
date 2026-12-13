@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QTextEdit>
@@ -76,7 +77,7 @@ class Preview {
                     xml.raiseError("Invalid number");
                     return;
                 }
-                if ((key == "currentIndex" && qobject_cast<QComboBox *>(widget)) ||
+                if ((key == "currentIndex" && (qobject_cast<QComboBox *>(widget) || qobject_cast<QTabWidget *>(widget))) ||
                     (key == "currentRow" && qobject_cast<QListWidget *>(widget)))
                     pendingIndex = n; // Items follow the properties; select afterwards.
                 else if (qobject_cast<QSpinBox *>(widget) || qobject_cast<QProgressBar *>(widget))
@@ -157,6 +158,7 @@ class Preview {
         else if (parent && type == u"QListWidget") w = new QListWidget(parent);
         else if (parent && type == u"QTableWidget") w = new QTableWidget(parent);
         else if (parent && type == u"QGroupBox") w = new QGroupBox(parent);
+        else if (parent && type == u"QTabWidget") w = new QTabWidget(parent);
         else if (parent && type == u"QLabel") {
             auto label = new QLabel(parent);
             label->setTextFormat(Qt::PlainText);
@@ -168,9 +170,18 @@ class Preview {
         if (!parent) root.reset(w);
         widgets.append(w);
         w->setObjectName(xml.attributes().value("name").toString());
-        pendingIndex = -2;
+        int index = -2; // currentIndex/currentRow, applied once the entries exist
+        QString title;  // tab page title
         while (xml.readNextStartElement()) {
-            if (xml.name() == u"property") property(w);
+            if (xml.name() == u"property") {
+                pendingIndex = -2;
+                property(w);
+                if (pendingIndex > -2) index = pendingIndex;
+            } else if (xml.name() == u"attribute" && xml.attributes().value("name") == u"title") {
+                while (xml.readNextStartElement())
+                    if (xml.name() == u"string") title = xml.readElementText().left(4096);
+                    else xml.skipCurrentElement();
+            }
             else if (xml.name() == u"widget") add(w, depth + 1);
             else if (xml.name() == u"item" && (qobject_cast<QComboBox *>(w) || qobject_cast<QListWidget *>(w))) item(w);
             else if (auto t = qobject_cast<QTableWidget *>(w);
@@ -178,8 +189,12 @@ class Preview {
             else if (xml.name() == u"layout") xml.raiseError("Preview requires absolute positions, use Qt Designer");
             else xml.skipCurrentElement();
         }
-        if (auto combo = qobject_cast<QComboBox *>(w); combo && pendingIndex > -2) combo->setCurrentIndex(pendingIndex);
-        if (auto list = qobject_cast<QListWidget *>(w); list && pendingIndex > -2) list->setCurrentRow(pendingIndex);
+        if (auto tabs = qobject_cast<QTabWidget *>(parent)) tabs->addTab(w, title);
+        if (index > -2) {
+            if (auto combo = qobject_cast<QComboBox *>(w)) combo->setCurrentIndex(index);
+            if (auto list = qobject_cast<QListWidget *>(w)) list->setCurrentRow(index);
+            if (auto tabs = qobject_cast<QTabWidget *>(w)) tabs->setCurrentIndex(index);
+        }
     }
 
 public:

@@ -182,7 +182,8 @@
                 "placeholderText",
                 "readOnly",
                 "columns",
-                "rows"
+                "rows",
+                "tabs"
               ]
             }
           },
@@ -242,7 +243,8 @@
                 "placeholderText",
                 "readOnly",
                 "columns",
-                "rows"
+                "rows",
+                "tabs"
               ]
             },
             "value": {
@@ -572,7 +574,8 @@
                 "currentIndexChanged(int)",
                 "valueChanged(int)",
                 "currentRowChanged(int)",
-                "cellClicked(int,int)"
+                "cellClicked(int,int)",
+                "currentChanged(int)"
               ]
             },
             "handler": {

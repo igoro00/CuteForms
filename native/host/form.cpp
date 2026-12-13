@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QPushButton>
 #include <QSet>
@@ -36,7 +37,7 @@ public:
         if (type == "QPushButton" || type == "QCheckBox" || type == "QTextEdit" ||
             type == "QLabel" || type == "QLineEdit" || type == "QComboBox" ||
             type == "QSpinBox" || type == "QProgressBar" || type == "QListWidget" ||
-            type == "QTableWidget" || type == "QGroupBox")
+            type == "QTableWidget" || type == "QGroupBox" || type == "QTabWidget")
             controls.insert(name, w);
         return w;
     }
@@ -58,6 +59,8 @@ bool bindSignal(QWidget *widget, const QJsonObject &binding, const Form::Dispatc
         QObject::connect(area, &QTextEdit::textChanged, area, [notify] { notify({}); });
     else if (auto combo = qobject_cast<QComboBox *>(widget); combo && signal == "currentIndexChanged(int)")
         QObject::connect(combo, &QComboBox::currentIndexChanged, combo, [notify](int i) { notify({i}); });
+    else if (auto tabs = qobject_cast<QTabWidget *>(widget); tabs && signal == "currentChanged(int)")
+        QObject::connect(tabs, &QTabWidget::currentChanged, tabs, [notify](int i) { notify({i}); });
     else if (auto table = qobject_cast<QTableWidget *>(widget); table && signal == "cellClicked(int,int)")
         QObject::connect(table, &QTableWidget::cellClicked, table, [notify](int r, int c) { notify({r, c}); });
     else if (auto list = qobject_cast<QListWidget *>(widget); list && signal == "currentRowChanged(int)")
@@ -117,6 +120,7 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
     const auto combo = qobject_cast<QComboBox *>(widget);
     const auto list = qobject_cast<QListWidget *>(widget);
     const auto table = qobject_cast<QTableWidget *>(widget);
+    const auto tabs = qobject_cast<QTabWidget *>(widget);
     auto strings = [](const QJsonValue &v, QStringList &out) {
         if (!v.isArray()) return false;
         for (auto s : v.toArray()) {
@@ -130,7 +134,7 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
         return item ? item->text() : QString();
     };
     const bool ranged = qobject_cast<QSpinBox *>(widget) || qobject_cast<QProgressBar *>(widget);
-    if ((ranged && (key == "value" || key == "minimum" || key == "maximum")) || (combo && key == "currentIndex") ||
+    if ((ranged && (key == "value" || key == "minimum" || key == "maximum")) || ((combo || tabs) && key == "currentIndex") ||
         (list && key == "currentRow")) {
         // Integers only: reject fractions and values outside int.
         const double n = value.toDouble();
@@ -158,6 +162,16 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
             list->clear();
             list->addItems(items);
         }
+    } else if (tabs && key == "tabs") {
+        QStringList titles;
+        if (!write) {
+            QJsonArray out;
+            for (int i = 0; i < tabs->count(); ++i) out.append(tabs->tabText(i));
+            return out;
+        }
+        // Pages hold designed controls, so code may rename but not add or remove them.
+        if (!strings(value, titles) || titles.size() != tabs->count()) return QJsonValue::Undefined;
+        for (int i = 0; i < titles.size(); ++i) tabs->setTabText(i, titles[i]);
     } else if (table && key == "columns") {
         QStringList headers;
         if (!write) {
@@ -199,7 +213,7 @@ QJsonValue Form::access(const QJsonObject &p, bool write) {
         if (write && (flag ? !value.isBool() : !value.isString())) return QJsonValue::Undefined;
         if (!write) return QJsonValue::fromVariant(widget->property(key.toLatin1()));
         widget->setProperty(key.toLatin1(), value.toVariant());
-    } else if (key == "text" && (combo || list || table || ranged)) {
+    } else if (key == "text" && (combo || list || table || tabs || ranged)) {
         return QJsonValue::Undefined;
     } else if (key == "text") {
         if (write && !value.isString()) return QJsonValue::Undefined;

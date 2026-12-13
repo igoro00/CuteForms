@@ -19,7 +19,7 @@ Controls and dialogs
 - [x] Native file dialogs (open, save, filters) and message boxes.
 - [x] TableWidget (columns, rows of text cells, `cellClicked(int,int)`).
 - [x] GroupBox and nested containers (drop into, drag out, nested boxes; boxes with Designer layouts stay Designer-only inside).
-- [ ] Tabs (QTabWidget pages).
+- [x] Tabs (QTabWidget pages: switch, drop onto a page, add/rename/remove empty pages, `currentChanged(int)`).
 - [x] Broader properties: tooltip (all), placeholder text and read-only (line and text edits; read-only spin box).
 
 Designer
