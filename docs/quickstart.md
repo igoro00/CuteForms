@@ -106,7 +106,7 @@ qtf publish --target linux-x64
 ./dist/Reader/Reader
 ```
 
-Keep resources, licenses, runtime and the launcher together. The example uses a relative input path, so launch it from the project directory or enter an absolute path. Publication does not copy arbitrary user data.
+Add `--archive` to also get `dist/<Name>-linux-x64.tar.gz`, a byte-for-byte reproducible archive (fixed times and owners; set `SOURCE_DATE_EPOCH` to choose the time). Keep resources, licenses, runtime and the launcher together. The example uses a relative input path, so launch it from the project directory or enter an absolute path. Publication does not copy arbitrary user data.
 
 ## CLI only
 

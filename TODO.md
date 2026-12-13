@@ -34,7 +34,7 @@ Project and runtime
 - [x] `qtf backends list`.
 - [ ] Logging/IPC isolation: protocol on a dedicated channel so stray stdout cannot break the app.
 - [ ] CLI-wrapper helpers: run a subprocess and stream its output into a control.
-- [ ] Reproducible Linux `tar.gz` from `qtf publish --archive`.
+- [x] Reproducible Linux `tar.gz` from `qtf publish --target linux-x64 --archive`.
 
 Windows (needs native Windows runners; GitHub Actions `windows-latest` may suffice)
 - [ ] Native Windows build of host and preview in CI.

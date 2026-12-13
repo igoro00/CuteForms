@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import tarfile
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -224,9 +225,16 @@ def run(root, local):
     cli(project, "handler", "disconnect", "Main", "deleted")
     cli(project, "handler", "restore", "Main", "other")
     cli(project, "validate")
-    cli(project, "publish", "--target", "linux-x64")
+    archive = Path(cli(project, "publish", "--target", "linux-x64", "--archive")["archive"])
+    first = archive.read_bytes()
+    cli(project, "publish", "--target", "linux-x64", "--archive")
+    assert archive.read_bytes() == first, "archive is not reproducible"
+    # Run what users download: the extracted archive, not the build directory.
     app = root / "portable app" / "Smoke"
-    shutil.copytree(project / "dist/Smoke", app.parent)
+    with tarfile.open(archive) as tar:
+        tar.extractall(app.parent.parent / "portable tmp", filter="data")
+    (app.parent.parent / "portable tmp" / "Smoke").rename(app.parent)
+    assert sorted(p.name for p in app.parent.iterdir()) == ["Smoke", "licenses", "resources", "runtime"]
     assert not list(app.parent.rglob("*.ts"))
     assert not list(app.parent.rglob("*.map"))
     probe = root / "published probe"

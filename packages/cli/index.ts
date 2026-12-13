@@ -20,21 +20,21 @@ const usage = `CuteForms for Linux x64
   qtf preview Main
   qtf run
   qtf build
-  qtf publish --target linux-x64
+  qtf publish --target linux-x64 [--archive]
 Use --json for automation. Handler positions are zero-based UTF-16.`;
 
 function main(args: string[]) {
   const { positionals, values } = parseArgs({
     args, allowPositionals: true, options: {
       json: { type: "boolean" }, help: { type: "boolean", short: "h" },
-      lang: { type: "string" }, empty: { type: "boolean" }, target: { type: "string" },
+      lang: { type: "string" }, empty: { type: "boolean" }, target: { type: "string" }, archive: { type: "boolean" },
       "update-references": { type: "boolean" },
     },
   });
   const [command, arg, form, widget, signal] = positionals;
   const root = process.cwd();
   if (values.help || !command) return { help: usage };
-  if ((command !== "init" && (values.lang || values.empty)) || (command !== "publish" && values.target)
+  if ((command !== "init" && (values.lang || values.empty)) || (command !== "publish" && (values.target || values.archive))
       || (command !== "widget" && values["update-references"]))
     throw Error(usage);
   switch (command) {
@@ -77,7 +77,7 @@ function main(args: string[]) {
       if (!arg) return build(root, false);
       break;
     case "publish":
-      if (!arg && values.target === "linux-x64") return build(root, true);
+      if (!arg && values.target === "linux-x64") return build(root, true, values.archive);
   }
   throw Error(usage);
 }

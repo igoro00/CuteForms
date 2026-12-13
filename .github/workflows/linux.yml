@@ -32,7 +32,7 @@ jobs:
       - name: Package
         run: |
           (cd packages/vscode-extension && bun run package)
-          (cd examples/Hello && ../../qtf publish --target linux-x64)
+          (cd examples/Hello && ../../qtf publish --target linux-x64 --archive && cp dist/Hello-linux-x64.tar.gz ../../dist/)
           tar -czf dist/linux-x64.tar.gz build/qtf-host build/qtf-preview examples/Hello/dist/Hello
       - name: Install pinned VS Code for desktop tests
         run: |

@@ -143,7 +143,7 @@ function checkBinary(file: string) {
 }
 
 // Build in a private directory. Replace only known build output after compilation succeeds.
-export function build(root: string, publish: boolean) {
+export function build(root: string, publish: boolean, archive = false) {
   if (process.platform !== "linux" || process.arch !== "x64") throw Error("Expected Linux x64");
   checkBinary(executable(host));
   generate(root);
@@ -188,5 +188,15 @@ export function build(root: string, publish: boolean) {
     if (!lstatSync(backup, { throwIfNoEntry: false }) || !lstatSync(app, { throwIfNoEntry: false }))
       rmSync(stage, { recursive: true, force: true });
   }
-  return { path, executable: join(path, name) };
+  if (!archive) return { path, executable: join(path, name) };
+  // Byte-for-byte reproducible: sorted names, fixed times and owners, no gzip
+  // timestamp. SOURCE_DATE_EPOCH overrides the default time 0.
+  const file = join(dist, name + "-linux-x64.tar.gz");
+  const epoch = /^\d+$/.test(process.env.SOURCE_DATE_EPOCH ?? "") ? process.env.SOURCE_DATE_EPOCH : "0";
+  const temp = file + ".partial";
+  run("tar", ["--sort=name", "--mtime=@" + epoch, "--owner=0", "--group=0", "--numeric-owner",
+    "--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime", "--exclude=" + name + "/" + marker,
+    "--use-compress-program=gzip -n", "-cf", temp, "-C", dist, name], project.root);
+  renameSync(temp, file);
+  return { path, executable: join(path, name), archive: file };
 }
