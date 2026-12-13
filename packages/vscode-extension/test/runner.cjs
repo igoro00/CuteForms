@@ -46,7 +46,8 @@ exports.run=async function() {
   assert.equal(main.getText(),originalSource);
   assert(await main.save());
   console.log("All five typed controls available before save or callback generation");
-  assert.match(doc.getText(),/<width>155<\/width>/);
+  // Snapped to the 10 px grid: dropped at x=25 -> 30, resized by +35/+12 -> 160 x 40.
+  assert.match(doc.getText(),/<widget class="QPushButton" name="pushButton1">\s*<property name="geometry"><rect><x>30<\/x><y>20<\/y><width>160<\/width><height>40<\/height>/);
   assert.match(doc.getText(),/Hello Qt/);
   const design=doc.getText();
   await cmd("undo");

@@ -122,6 +122,12 @@ function resizeWindow(form:Widget, bounds:WindowProperties) {
   }
 }
 
+// Snap positions and the far edges of a resize to the 10 px canvas grid.
+// Hold Alt for pixel precision.
+function grid(e:{altKey:boolean}) {
+  return (v:number) => e.altKey ? Math.round(v) : Math.round(v/10)*10;
+}
+
 function place(item:HTMLElement, w:Pick<Widget,"x"|"y"|"width"|"height">) {
   item.style.left = w.x + "px";
   item.style.top = w.y + "px";
@@ -170,8 +176,9 @@ function control(w:Widget) {
     item.onpointermove = move=>{
       const dx = Math.round(move.clientX-e.clientX);
       const dy = Math.round(move.clientY-e.clientY);
-      patch = resize ? {width:Math.max(4,w.width+dx),height:Math.max(4,w.height+dy)} :
-        {x:Math.max(0,w.x+dx),y:Math.max(0,w.y+dy)};
+      const g = grid(move);
+      patch = resize ? {width:Math.max(4,g(w.x+w.width+dx)-w.x),height:Math.max(4,g(w.y+w.height+dy)-w.y)} :
+        {x:Math.max(0,g(w.x+dx)),y:Math.max(0,g(w.y+dy))};
       place(item,{...w,...patch});
     };
     item.onpointerup = () => {
@@ -201,7 +208,8 @@ function toolbox() {
         dragged = true;
         ghost.hidden = false;
         const rect = canvas.getBoundingClientRect();
-        place(ghost,{...metadata[className]!,x:move.clientX-rect.x,y:move.clientY-rect.y});
+        const g = grid(move);
+        place(ghost,{...metadata[className]!,x:g(move.clientX-rect.x),y:g(move.clientY-rect.y)});
       };
       tool.onpointercancel = () => {tool.onpointermove = null; ghost.remove();};
       tool.onpointerup = up => {
@@ -209,7 +217,8 @@ function toolbox() {
         ghost.remove();
         if (!dragged) return;
         const rect = canvas.getBoundingClientRect();
-        const x = Math.round(up.clientX-rect.x), y = Math.round(up.clientY-rect.y);
+        const g = grid(up);
+        const x = g(up.clientX-rect.x), y = g(up.clientY-rect.y);
         if (x>=0 && y>=0 && x<rect.width && y<rect.height) send("add",{className,x,y});
       };
     };

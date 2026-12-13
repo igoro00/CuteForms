@@ -23,7 +23,7 @@ Controls and dialogs
 - [ ] Broader properties: tooltip, placeholder text, read-only, alignment-free basics.
 
 Designer
-- [ ] Snap to grid while dragging and resizing.
+- [x] Snap to grid while dragging and resizing (10 px, hold Alt for pixel precision).
 - [ ] Multi-selection, moving several controls, delete selection.
 - [ ] Clipboard: copy, cut, paste, duplicate.
 - [ ] Layout editing: horizontal, vertical and grid layouts.
