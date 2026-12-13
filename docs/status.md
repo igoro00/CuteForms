@@ -2,6 +2,15 @@
 
 Local run on 2026-12-12. Stage 0 passed all six checks in the [decision record](decisions/0001-linux.md). Stage 1 contracts are [experimental v1](contracts.md). Stage 2 delivered Linux x86-64 only. Native, editor, core, SDK, CLI and QA work was integrated from separate branches. No external publication or remote CI run.
 
+## Native Wayland (2026-12-14)
+
+Until now all GUI tests forced X11 (Xvfb). On the developer's KDE Plasma Wayland session, VS Code and Plasma do not set `QT_QPA_PLATFORM`, so CuteForms apps already ran natively on Wayland there; only the agent shell had `QT_QPA_PLATFORM=xcb`. No host or SDK change was required.
+
+- New `tests/wayland/`: a private headless `kwin_wayland --virtual` session (own HOME, runtime dir and D-Bus, no XWayland), input through KWin's fake-input protocol and window geometry/closing through KWin scripts.
+- PASS on Arch (KWin 6.8.4, Qt 6.12.1): source run and published app without Bun on PATH, both as Wayland clients. `onLoad`, `onShown`, click callback reading a file, native question and file dialogs cancelled with Escape, compositor resize reaching `onResize`, first close vetoed by `onClosing`, second close exiting with 0.
+- `qtf doctor --json` now reports `platform` (verified: `wayland` in the Plasma session and headless KWin, `xcb` under Xvfb and with `QT_QPA_PLATFORM=xcb`, null without a display) and `warnings` (verified for the forced-xcb case). `qtf-preview --qpa-name` prints the backend (`--platform` is consumed by Qt itself).
+- Not covered: the Wayland test is not in CI (KWin in the Debian container is unverified); dev runs report app id `qtf-host` (published apps use their own name); GNOME/wlroots compositors untested.
+
 ## Handlers follow renamed controls (2026-12-13)
 
 With consent (Update References / `--update-references`), renaming `btnRun` to `start` now also renames `override btnRun_Click` to `start_Click`, calls to `this.btnRun_Click` and the binding ID. Custom names chosen with a decorator are kept. Skipped when the new name would collide with an existing member or binding. Function-export projects are unchanged.

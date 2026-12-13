@@ -165,6 +165,8 @@ int main(int argc, char **argv) {
     timer.start();
     QApplication app(argc, argv);
     auto args = app.arguments().mid(1);
+    if (args == QStringList{"--qpa-name"}) // Which display backend Qt picks here (wayland, xcb...).
+        return puts(qPrintable(QGuiApplication::platformName())) < 0;
     bool render = args.value(0) == "--render";
     if (render) args.removeFirst();
     QFile input(args.value(0));

@@ -75,6 +75,14 @@ DESIGNER=/usr/lib/qt6/bin/designer xvfb-run -a bash tests/qt-roundtrip/designer.
 xvfb-run -a python3 tests/integration/linux.py
 ```
 
-The last command requires bubblewrap and user namespaces. [Integration notes](tests/integration/README.md) explain the weaker PATH-only mode. See [status](docs/status.md) for VS Code tests, Xvfb setup on Arch and the specific versions exercised.
+Native Wayland (needs kwin_wayland, qdbus6, wayland-scanner and Wayland client headers; runs in a private headless session):
+
+```sh
+bash tests/wayland/session.sh python3 tests/wayland/test.py
+```
+
+Apps run natively on Wayland when Qt's Wayland plugin is installed (Arch: part of qt6-base; Debian: `qt6-wayland`), otherwise through XWayland. `qtf doctor` shows which one (`"platform"`) and warns if `QT_QPA_PLATFORM` forces X11.
+
+The integration command above requires bubblewrap and user namespaces. [Integration notes](tests/integration/README.md) explain the weaker PATH-only mode. See [status](docs/status.md) for VS Code tests, Xvfb setup on Arch and the specific versions exercised.
 
 CuteForms is an experimental independent project. See [LICENSE](LICENSE) for GPL v3. Third-party distribution terms and name availability require review. The [distribution notes](docs/architecture.md) cover Qt, Bun and source visibility.

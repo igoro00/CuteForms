@@ -43,8 +43,20 @@ export function doctor() {
   if (probe.status !== 0)
     throw Error("Qt preview failed. Check Qt runtime libraries and platform plugins. " +
       (probe.error?.message ?? probe.stderr.slice(-500)));
+  // The platform Qt picks for real windows in this environment, if any.
+  const { QT_QPA_PLATFORM: _, ...env } = process.env;
+  const display = spawnSync(preview, ["--qpa-name"], { cwd: dirname(preview), timeout: 5000, encoding: "utf8" });
+  const platform = display.status === 0 ? display.stdout.trim() : null;
+  const native = spawnSync(preview, ["--qpa-name"], { cwd: dirname(preview), env, timeout: 5000, encoding: "utf8" });
+  const warnings: string[] = [];
+  if (process.env.XDG_SESSION_TYPE === "wayland" && platform !== "wayland")
+    warnings.push(native.status === 0 && native.stdout.trim() === "wayland"
+      ? `QT_QPA_PLATFORM=${process.env.QT_QPA_PLATFORM} makes apps use ${platform ?? "no display"} instead of native Wayland. Unset it to use Wayland.`
+      : `Wayland session, but Qt uses ${platform ?? "no display"}. Install the Qt Wayland platform plugin (Debian: qt6-wayland).`);
   const report = {
     bun: Bun.version,
+    platform,
+    warnings,
     target: process.platform + "-" + process.arch,
     host: executable(host),
     preview: executable(preview),
@@ -100,7 +112,9 @@ function notices(dir: string) {
     "README.txt": `Linux x64 CuteForms development distribution
 The launcher dynamically links system Qt 6 Core, Gui, Widgets and UiTools.
 Install a compatible Qt 6 runtime including a platform plugin. Tested on
-Debian 13 with Qt 6.8.2 and X11. Qt itself is not copied into this folder.
+Debian 13 with Qt 6.8.2 and X11, and on Arch with Qt 6.12 on X11 and native
+Wayland (KWin). For native Wayland install the Qt Wayland platform plugin
+(Debian: qt6-wayland). Qt itself is not copied into this folder.
 See https://www.qt.io/licensing/ for Qt licensing options.
 
 runtime/backend embeds Bun ${Bun.version} and dependencies including JavaScriptCore.
