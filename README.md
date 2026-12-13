@@ -1,6 +1,6 @@
 # CuteForms
 
-Build a Linux desktop utility by dragging controls in VS Code, double-clicking a button and writing a TypeScript callback. A C++ host loads standard Designer XML through Qt 6 UiTools. A separate Bun process executes the callback.
+Build a Linux or Windows x64 desktop utility by dragging controls in VS Code, double-clicking a button and writing a TypeScript callback. A C++ host loads standard Designer XML through Qt 6 UiTools. A separate Bun process executes the callback.
 
 [Five-minute quickstart](docs/quickstart.md) · [Test evidence and limitations](docs/status.md) · [Architecture](docs/architecture.md) · [IPC v1](protocol/specification.md) · [TODO](TODO.md)
 
@@ -70,6 +70,8 @@ code --install-extension dist/cuteforms-win32-x64.vsix
 ```
 
 `qtf.cmd` is the Windows launcher for the CLI commands below. The VSIX bundles Qt for Run and Preview. For Publish, also put `windeployqt` from a matching Qt build on PATH (or set `QTF_WINDEPLOYQT` to its absolute path) before starting VS Code. Use `qtf publish --target windows-x64 --archive` from the project directory.
+
+Extract the full ZIP before running the app. A compatible Microsoft Visual C++ x64 runtime is required; run the included `vc_redist.x64.exe` if needed. The GUI smoke test (`python tests/windows/smoke.py` from a desktop session) exercises a real click, a file read, a child process and clean shutdown twice: from source and from the extracted ZIP with only Windows directories on PATH.
 
 ## Try it on Linux
 

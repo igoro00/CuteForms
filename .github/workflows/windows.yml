@@ -37,6 +37,26 @@ jobs:
       - name: Windows VSIX
         working-directory: packages/vscode-extension
         run: bun run package
+      - name: Open the installed designer and publish with the bundled CLI
+        timeout-minutes: 5
+        run: |
+          $tmp = $env:RUNNER_TEMP
+          curl.exe --fail --location --retry 3 https://update.code.visualstudio.com/1.100.3/win32-x64-archive/stable -o "$tmp\code.zip"
+          if ((Get-FileHash "$tmp\code.zip").Hash -ne 'e0428136869b6129c7614bc0f4b2537197addbc87b76a1ee5c515f20563161b0') { throw 'Unexpected VS Code archive' }
+          Expand-Archive "$tmp\code.zip" "$tmp\code"
+          $profileArgs = @("--user-data-dir=$tmp\profile", "--extensions-dir=$tmp\extensions")
+          & "$tmp\code\bin\code.cmd" @profileArgs --install-extension "$PWD\dist\cuteforms-win32-x64.vsix"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = "$PWD\packages\vscode-extension\test"
+          & "$tmp\code\Code.exe" @profileArgs --disable-workspace-trust --skip-welcome --skip-release-notes --disable-gpu "--extensionDevelopmentPath=$test" "--extensionTestsPath=$test\windows.cjs" "$PWD\examples\Hello" | Out-Host
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path examples/Hello/dist/Hello/Hello.exe)) { throw 'Missing VSIX output' }
+      - name: Archive the example
+        working-directory: examples/Hello
+        run: |
+          ..\..\qtf.cmd publish --target windows-x64 --archive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item dist/Hello-windows-x64.zip ../../dist/
       - uses: actions/upload-artifact@v4
         if: always()
         with:

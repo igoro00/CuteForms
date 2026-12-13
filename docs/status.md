@@ -3,7 +3,7 @@
 ## MVP (2026-12-13)
 
 - Stale references: the Bun adapter checks typed helper accesses against current form definitions without importing project code. CLI errors include file/line/column; Run and the designer report warnings. `bun run typecheck`, `bun run test` (38), Linux integration including isolated publish, both installed VSIX tests (1.100.3 and 1.150.0, warning in `src/helper.ts` for `Settings.oldButton`), and Reader E2E (11.767 s) passed.
-- [Windows run 49059191414](https://github.com/igoro00/CuteForms/actions/runs/49059191414): native MSVC x64 build and CTest passed on Windows Server 2025, Qt 6.8.3, Bun 1.3.5. Doctor rejected `win32-x64`; now it and VS Code Publish use the CLI's `windows-x64` target. ZIP and GUI verification pending.
+- [Windows run 49132941232](https://github.com/igoro00/CuteForms/actions/runs/49132941232): 38 Bun tests, native MSVC x64 build, CTest 2/2 and Doctor passed on Windows Server 2025, Qt 6.8.3, Bun 1.3.5. `tests/windows/smoke.py` clicked the Qt button, read Unicode from a file, verified a widget update and subprocess output, closed the window and verified `onClosed` and clean exit. Passed from source and an extracted ZIP with a different working directory and no Bun or Qt on PATH. The VSIX packaged successfully. This runner already has the Visual C++ runtime.
 - [Linux run 49059191493](https://github.com/igoro00/CuteForms/actions/runs/49059191493) passed. Local Linux checks: 37 Bun tests, CTest 2/2, VSIX on Code 1.100.3 and 1.150.0 (including layout editing), native Wayland and X11 integration including modal forms from source and published, Reader E2E 8.624 s to first callback.
 
 ## Original Linux PoC

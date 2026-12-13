@@ -38,7 +38,7 @@ Project and runtime
 
 Windows (GitHub Actions `windows-latest`)
 - [x] Native Windows build of host and preview in CI.
-- [ ] Portable ZIP with `windeployqt`, Windows VSIX and GUI smoke tests.
+- [x] Portable ZIP with `windeployqt`, Windows VSIX and GUI smoke tests.
 
 ## Error handling follow-up
 
