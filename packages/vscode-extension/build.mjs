@@ -19,6 +19,7 @@ if (process.argv.includes('--package')) {
   const exe = windows ? '.exe' : '';
   rmSync('dist/bin', {recursive:true, force:true});
   mkdirSync('dist/bin', {recursive:true});
+  if (windows) copyFileSync('../cli/empty.toml', 'dist/bin/empty.toml');
   for (const name of ['qtf-host','qtf-preview']) copyFileSync(`../../build/${name}${exe}`, `dist/bin/${name}${exe}`);
   if (windows) execFileSync(process.env.QTF_WINDEPLOYQT ?? 'windeployqt', ['--no-translations', '--no-system-d3d-compiler',
     '--no-opengl-sw', '--compiler-runtime', 'dist/bin/qtf-host.exe', 'dist/bin/qtf-preview.exe'], {stdio:'inherit'});

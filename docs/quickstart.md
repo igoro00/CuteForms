@@ -128,7 +128,7 @@ if (path) await Bun.write(path, await this.output.getText());
 
 Close the app. Open the saved file with `/usr/lib/qt6/bin/designer forms/Main.ui`, move the input and save. Check the refreshed form in VS Code, run again, then close the app. If Qt Designer saves while the CuteForms designer has unsaved edits, VS Code asks whether to **Load from Disk** or **Keep My Changes** (which overwrites the file).
 
-In VS Code use **Publish** in the designer (or **CuteForms: Publish for Linux x64**). From a shell:
+In VS Code use **Publish** in the designer (or **CuteForms: Publish**). From a Linux shell:
 
 ```sh
 qtf validate
@@ -137,7 +137,9 @@ qtf publish --target linux-x64
 ./dist/Reader/Reader
 ```
 
-Add `--archive` to also get `dist/<Name>-linux-x64.tar.gz`, a byte-for-byte reproducible archive (fixed times and owners; set `SOURCE_DATE_EPOCH` to choose the time). Keep resources, licenses, runtime and the launcher together. The example uses a relative input path, so launch it from the project directory or enter an absolute path. Publication does not copy arbitrary user data.
+On Windows, use `qtf publish --target windows-x64 --archive` with `windeployqt` on PATH. Extract `dist/Reader-windows-x64.zip` and run `Reader/Reader.exe`.
+
+On Linux add `--archive` to also get `dist/<Name>-linux-x64.tar.gz`, a byte-for-byte reproducible archive (fixed times and owners; set `SOURCE_DATE_EPOCH` to choose the time). Keep resources, licenses, runtime and the launcher together. The example uses a relative input path, so launch it from the project directory or enter an absolute path. Publication does not copy arbitrary user data.
 
 ## CLI only
 

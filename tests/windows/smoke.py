@@ -17,8 +17,7 @@ from ctypes import wintypes
 
 ROOT = Path(__file__).resolve().parents[2]
 BUN = shutil.which("bun")
-EMPTY = Path(tempfile.gettempdir()) / "cuteforms-empty-bunfig.toml"
-EMPTY.write_text("")
+EMPTY = ROOT / "packages/cli/empty.toml"
 CLI = [BUN, "--no-env-file", "--config=" + str(EMPTY), "--no-install", str(ROOT / "packages/cli/index.ts")]
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.FindWindowW.restype = wintypes.HWND

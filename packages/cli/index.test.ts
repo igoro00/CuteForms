@@ -47,7 +47,7 @@ test("machine output and error statuses from actual CLI, no untrusted preloads",
   writeFileSync(join(root, "secret.ts"), 'await Bun.write("executed", "1")');
   const cli = (args: string[], expectedStatus: number) => {
     // Same flags as the qtf launcher, without relying on a POSIX shell script.
-    const result = spawnSync(process.execPath, [...bunFlags, join(import.meta.dir, "index.ts"), ...args, "--json"], {
+    const result = spawnSync(process.execPath, [...bunFlags(import.meta.dir), join(import.meta.dir, "index.ts"), ...args, "--json"], {
       cwd: root, encoding: "utf8",
     });
     if (result.status !== expectedStatus) console.error(result.stdout, result.stderr);

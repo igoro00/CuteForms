@@ -52,7 +52,26 @@ The Linux x64 VSIX includes `qtf`, `qtf-host` and `qtf-preview`. **Create Projec
 
 Adding the checkout to PATH above is for terminal commands only. Developers can override the extension CLI using an absolute `QTF_CLI` path, or set `QTF_HOST` to a host binary with `qtf-preview` beside it. Unset those variables and restart VS Code to return to the bundled tools.
 
-## Try it
+## Build on Windows x64
+
+Use an x64 MSVC developer PowerShell with CMake, Ninja, Qt 6.8.3 MSVC x64 (including UiTools and `windeployqt`), Bun 1.3.5 and Node.js 24 on PATH. Set `CMAKE_PREFIX_PATH` to the Qt installation if CMake cannot find it.
+
+```powershell
+bun install --frozen-lockfile --ignore-scripts
+cmake -S native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+$env:PATH = "$PWD;$env:PATH"
+qtf.cmd doctor --json
+Push-Location packages/vscode-extension
+bun run package
+Pop-Location
+code --install-extension dist/cuteforms-win32-x64.vsix
+```
+
+`qtf.cmd` is the Windows launcher for the CLI commands below. The VSIX bundles Qt for Run and Preview. For Publish, also put `windeployqt` from a matching Qt build on PATH (or set `QTF_WINDEPLOYQT` to its absolute path) before starting VS Code. Use `qtf publish --target windows-x64 --archive` from the project directory.
+
+## Try it on Linux
 
 ```sh
 (cd examples/Reader && qtf run)

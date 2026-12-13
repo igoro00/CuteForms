@@ -88,7 +88,8 @@ async function launch(command: "run" | "preview" | "publish", selected?: Documen
   const cli = process.env.QTF_CLI;
   if (cli && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
   const args = command === "preview" ? ["preview",form ?? project.startupForm] : command === "publish" ? ["publish","--target",target] : ["run"];
-  if (!cli) args.unshift(...bunFlags,join(__dirname,"bin","qtf.mjs"));
+  const bin = join(__dirname,"bin");
+  if (!cli) args.unshift(...bunFlags(bin),join(bin,"qtf.mjs"));
   const task = new vscode.Task({type:"cuteforms",command}, vscode.TaskScope.Workspace,
     command, "CuteForms", new vscode.ProcessExecution(cli || "bun", args, {cwd:root}), ["$cuteforms"]);
   if (command === "publish") {

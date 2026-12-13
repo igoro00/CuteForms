@@ -56,7 +56,7 @@
       {
         "command": "cuteforms.publish",
         "category": "CuteForms",
-        "title": "Publish for Linux x64"
+        "title": "Publish"
       }
     ],
     "problemMatchers": [
