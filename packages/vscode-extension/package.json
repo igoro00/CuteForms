@@ -85,6 +85,6 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "package": "node build.mjs --package && vsce package --target linux-x64 --allow-missing-repository --skip-license --no-dependencies -o ../../dist/cuteforms.vsix"
+    "package": "node build.mjs --package"
   }
 }

@@ -8,6 +8,4 @@
 !LICENSE.saxes
 !dist/LICENSE.xmlchars
 !dist/LICENSE.cuteforms
-!dist/bin/qtf.mjs
-!dist/bin/qtf-host
-!dist/bin/qtf-preview
+!dist/bin/**

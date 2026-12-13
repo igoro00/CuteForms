@@ -317,13 +317,16 @@ async function receive() {
 type FormRegistry = { form?: typeof Form; routes: readonly Route[] };
 export async function start(load: () => Promise<{ startup: string; forms: Record<string, () => Promise<FormRegistry>> }>) {
   const ipc = process.env.CUTEFORMS_IPC;
-  if (ipc) {
-    // Connect before user code runs, so stdout stays an ordinary log stream.
-    const socket = await new Promise<ReturnType<typeof connect>>((resolve, reject) => {
-      const s = connect(ipc, () => resolve(s));
-      s.once("error", reject);
+  delete process.env.CUTEFORMS_IPC; // Not for child processes.
+  // Connect before user code runs, so stdout stays an ordinary log stream.
+  const socket = ipc ? await new Promise<ReturnType<typeof connect> | undefined>(resolve => {
+    const s = connect(ipc, () => resolve(s));
+    s.once("error", error => {
+      console.error("CuteForms: local socket unavailable, using stdio:", error.message);
+      resolve(undefined);
     });
-    delete process.env.CUTEFORMS_IPC; // Not for child processes.
+  }) : undefined;
+  if (socket) {
     output = socket;
     input = socket;
   } else {

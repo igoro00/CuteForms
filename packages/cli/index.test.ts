@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ensureHandler, generate, validate } from "../core/index.ts";
 import { addWidget, newWidget } from "../ui-xml/index.ts";
 import { createForm, createProject } from "./project.ts";
+import { bunFlags } from "./flags.ts";
 
 const roots: string[] = [];
 function fixture() {
@@ -44,7 +45,8 @@ test("machine output and error statuses from actual CLI, no untrusted preloads",
   writeFileSync(join(root, "bunfig.toml"), 'preload = ["./secret.ts"]');
   writeFileSync(join(root, "secret.ts"), 'await Bun.write("executed", "1")');
   const cli = (args: string[], expectedStatus: number) => {
-    const result = spawnSync(join(import.meta.dir, "../../qtf"), [...args, "--json"], {
+    // Same flags as the qtf launcher, without relying on a POSIX shell script.
+    const result = spawnSync(process.execPath, [...bunFlags, join(import.meta.dir, "index.ts"), ...args, "--json"], {
       cwd: root, encoding: "utf8",
     });
     expect(result.status).toBe(expectedStatus);

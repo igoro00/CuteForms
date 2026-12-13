@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { createForm, createProject } from "../cli/project.ts";
+import { bunFlags } from "../cli/flags.ts";
 import {
   disconnectHandler, ensureHandler, formOf, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
   type BindingIssue, type CodeIssue,
@@ -87,7 +88,7 @@ async function launch(command: "run" | "preview" | "publish", selected?: Documen
   const cli = process.env.QTF_CLI;
   if (cli && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
   const args = command === "preview" ? ["preview",form ?? project.startupForm] : command === "publish" ? ["publish","--target","linux-x64"] : ["run"];
-  if (!cli) args.unshift("--no-env-file","--config=/dev/null","--no-install",join(__dirname,"bin","qtf.mjs"));
+  if (!cli) args.unshift(...bunFlags,join(__dirname,"bin","qtf.mjs"));
   const task = new vscode.Task({type:"cuteforms",command}, vscode.TaskScope.Workspace,
     command, "CuteForms", new vscode.ProcessExecution(cli || "bun", args, {cwd:root}), ["$cuteforms"]);
   if (command === "publish") {

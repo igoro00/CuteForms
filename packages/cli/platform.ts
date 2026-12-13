@@ -12,10 +12,17 @@ import lgpl21 from "./licenses/LGPL-2.1.txt";
 import lgpl3 from "./licenses/LGPL-3.txt";
 import gpl3 from "./licenses/GPL-3.txt";
 
+// Linux and Windows on x64 are built natively; there is no cross-compilation.
+const windows = process.platform === "win32";
+const exe = windows ? ".exe" : "";
+export const target = (windows ? "windows" : process.platform) + "-" + process.arch;
+const supported = ["linux-x64", "windows-x64"];
+export { bunFlags } from "./flags.ts";
+
 // The VSIX's bundled entry point lives beside both native binaries.
 const host = resolve(process.env.QTF_HOST ?? join(import.meta.dir,
-  import.meta.file === "qtf.mjs" ? "qtf-host" : "../../build/qtf-host"));
-const preview = join(dirname(host), "qtf-preview");
+  import.meta.file === "qtf.mjs" ? "qtf-host" + exe : "../../build/qtf-host" + exe));
+const preview = join(dirname(host), "qtf-preview" + exe);
 
 function executable(path: string) {
   try {
@@ -61,11 +68,11 @@ export function doctor() {
     host: executable(host),
     preview: executable(preview),
     offscreen: true,
-    qt: version("qmake6", "-query", "QT_VERSION"),
+    qt: version("qmake6", "-query", "QT_VERSION") ?? version("qmake", "-query", "QT_VERSION"),
     cmake: version("cmake", "--version"),
     compiler: version("c++", "--version"),
   };
-  if (report.target !== "linux-x64") throw Error("Expected Linux x64");
+  if (!supported.includes(report.target)) throw Error("Supported targets: " + supported.join(", "));
   return report;
 }
 
@@ -106,19 +113,26 @@ export function launch(root: string, command: "run" | "preview", form?: string) 
 
 function notices(dir: string) {
   mkdirSync(dir);
-  const files = {
-    "Bun-1.3.5.txt": bunLicense,
-    "LGPL-2.1.txt": lgpl21,
-    "LGPL-3.txt": lgpl3,
-    "GPL-3.txt": gpl3,
-    "README.txt": `Linux x64 CuteForms development distribution
+  const qt = windows ? `Windows x64 CuteForms development distribution
+The launcher uses Qt 6 Core, Gui, Widgets, UiTools and Network. windeployqt
+copied those Qt libraries, the platform plugin and the compiler runtime into
+this folder. Qt is available under LGPL v3 (see LGPL-3.txt and GPL-3.txt);
+keep the libraries replaceable and provide the notices your Qt license requires.
+See https://www.qt.io/licensing/ for Qt licensing options.
+` : `Linux x64 CuteForms development distribution
 The launcher dynamically links system Qt 6 Core, Gui, Widgets, UiTools and Network.
 Install a compatible Qt 6 runtime including a platform plugin. Tested on
 Debian 13 with Qt 6.8.2 and X11, and on Arch with Qt 6.12 on X11 and native
 Wayland (KWin). For native Wayland install the Qt Wayland platform plugin
 (Debian: qt6-wayland). Qt itself is not copied into this folder.
 See https://www.qt.io/licensing/ for Qt licensing options.
-
+`;
+  const files = {
+    "Bun-1.3.5.txt": bunLicense,
+    "LGPL-2.1.txt": lgpl21,
+    "LGPL-3.txt": lgpl3,
+    "GPL-3.txt": gpl3,
+    "README.txt": qt + `
 runtime/backend embeds Bun ${Bun.version} and dependencies including JavaScriptCore.
 See Bun-1.3.5.txt (from https://github.com/oven-sh/bun/tree/bun-v1.3.5)
 for third-party components, links and relinking information.
@@ -133,10 +147,13 @@ These development notices alone do not establish compliance.
 function checkBinary(file: string) {
   const fd = openSync(file, "r");
   try {
-    const header = Buffer.alloc(20);
+    const header = Buffer.alloc(512);
     readSync(fd, header);
-    if (header.readUInt32BE() !== 0x7f454c46 || header[4] !== 2 || header.readUInt16LE(18) !== 62)
-      throw Error("Expected an x86-64 ELF executable. Check filesystem permissions for " + file);
+    // PE: "MZ", then the machine type after the "PE\0\0" signature; ELF: x86-64 class and machine.
+    const pe = header.readUInt32LE(0x3c);
+    const ok = windows ? header.toString("latin1", 0, 2) === "MZ" && pe < 506 && header.readUInt16LE(pe + 4) === 0x8664
+      : header.readUInt32BE() === 0x7f454c46 && header[4] === 2 && header.readUInt16LE(18) === 62;
+    if (!ok) throw Error(`Expected an x86-64 ${windows ? "Windows" : "ELF"} executable. Check filesystem permissions for ${file}`);
   } finally {
     closeSync(fd);
   }
@@ -145,7 +162,7 @@ function checkBinary(file: string) {
 
 // Build in a private directory. Replace only known build output after compilation succeeds.
 export function build(root: string, publish: boolean, archive = false) {
-  if (process.platform !== "linux" || process.arch !== "x64") throw Error("Expected Linux x64");
+  if (!supported.includes(target)) throw Error("Supported targets: " + supported.join(", "));
   checkBinary(executable(host));
   generate(root);
   const project = loadProject(root);
@@ -169,10 +186,13 @@ export function build(root: string, publish: boolean, archive = false) {
     mkdirSync(app);
     mkdirSync(join(app, "resources"));
     mkdirSync(join(app, "runtime"));
-    const backend = join(app, "runtime", "backend");
+    const backend = join(app, "runtime", "backend" + exe);
     run(process.execPath, ["build", entrypoint, "--compile", "--minify", "--outfile", backend], project.root);
     checkBinary(backend);
-    copyFileSync(host, join(app, name));
+    copyFileSync(host, join(app, name + exe));
+    // Windows has no system Qt: bring the libraries, platform plugin and runtime along.
+    if (windows) run(process.env.QTF_WINDEPLOYQT ?? "windeployqt", ["--no-translations", "--no-system-d3d-compiler",
+      "--no-opengl-sw", "--compiler-runtime", join(app, name + exe)], project.root);
     // Every form, side by side. The launcher looks for resources/Main.ui only to find this folder.
     for (const f of project.forms) {
       const p = readProject(root, undefined, f);
@@ -193,7 +213,13 @@ export function build(root: string, publish: boolean, archive = false) {
     if (!lstatSync(backup, { throwIfNoEntry: false }) || !lstatSync(app, { throwIfNoEntry: false }))
       rmSync(stage, { recursive: true, force: true });
   }
-  if (!archive) return { path, executable: join(path, name) };
+  if (!archive) return { path, executable: join(path, name + exe) };
+  if (windows) {
+    const file = join(dist, name + "-windows-x64.zip");
+    rmSync(file, { force: true });
+    run("tar", ["-a", "-c", "-f", file, "--exclude", name + "/" + marker, "-C", dist, name], project.root);
+    return { path, executable: join(path, name + exe), archive: file };
+  }
   // Byte-for-byte reproducible: sorted names, fixed times and owners, no gzip
   // timestamp. SOURCE_DATE_EPOCH overrides the default time 0.
   const file = join(dist, name + "-linux-x64.tar.gz");

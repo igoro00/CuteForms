@@ -99,11 +99,12 @@ test("runProcess captures stdout and stderr, streams them and returns the exit c
     const { runProcess } = await import(join(cwd, "runtime.ts"));
     const shown: string[] = [];
     const output = { appendText: async (text: string) => { shown.push(text); } };
-    const result = await runProcess(["sh", "-c", "printf 'Zażółć\\n'; printf 'err\\n' >&2; exit 3"], { output, cwd });
+    const script = "process.stdout.write('Zażółć\\n'); process.stderr.write('err\\n'); process.exit(3)";
+    const result = await runProcess([process.execPath, "-e", script], { output, cwd });
     expect(result.exitCode).toBe(3);
     expect(result.output.split("\n").sort()).toEqual(["", "Zażółć", "err"]);
     expect(shown.join("")).toBe(result.output);
-    expect((await runProcess(["true"])).exitCode).toBe(0);
+    expect((await runProcess([process.execPath, "-e", ""])).exitCode).toBe(0);
   } finally {
     rmSync(cwd, { force: true, recursive: true });
   }

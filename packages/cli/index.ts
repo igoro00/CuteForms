@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import { disconnectHandler, ensureHandler, generate, prepareRename, validate } from "../core/index.ts";
 import { createForm, createProject } from "./project.ts";
 import { adapter } from "../../backends/bun/adapter/index.ts";
-import { build, doctor, launch } from "./linux.ts";
+import { build, doctor, launch, target } from "./platform.ts";
 
-const usage = `CuteForms for Linux x64
+const usage = `CuteForms for ${target}
   qtf init DIRECTORY [--lang bun] [--empty]
   qtf doctor
   qtf backends list
@@ -21,7 +21,7 @@ const usage = `CuteForms for Linux x64
   qtf preview FORM
   qtf run
   qtf build
-  qtf publish --target linux-x64 [--archive]
+  qtf publish --target ${target} [--archive]
 Use --json for automation. Handler positions are zero-based UTF-16.`;
 
 function main(args: string[]) {
@@ -81,7 +81,7 @@ function main(args: string[]) {
       if (!arg) return build(root, false);
       break;
     case "publish":
-      if (!arg && values.target === "linux-x64") return build(root, true, values.archive);
+      if (!arg && values.target === target) return build(root, true, values.archive);
   }
   throw Error(usage);
 }

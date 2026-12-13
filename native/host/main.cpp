@@ -354,7 +354,11 @@ int main(int argc, char **argv) {
     if (args.isEmpty()) {
         QDir dir(app.applicationDirPath());
         args = {dir.filePath("resources/Main.ui"), dir.filePath("resources/Main.events.json"),
+#ifdef Q_OS_WIN
+                dir.filePath("runtime/backend.exe")};
+#else
                 dir.filePath("runtime/backend")};
+#endif
     }
     if (args.size() < 3) {
         qCritical("Usage: qtf-host [UI EVENTS PROGRAM [ARGS...]]");
