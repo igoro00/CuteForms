@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { createForm, createProject } from "../cli/project.ts";
-import { bunFlags } from "../cli/flags.ts";
+import { bunFlags, exe, target } from "../cli/flags.ts";
 import {
   disconnectHandler, ensureHandler, formOf, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
   type BindingIssue, type CodeIssue,
@@ -87,7 +87,7 @@ async function launch(command: "run" | "preview" | "publish", selected?: Documen
   if (selected && !form) throw Error("This form is not listed in cuteforms.json.");
   const cli = process.env.QTF_CLI;
   if (cli && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
-  const args = command === "preview" ? ["preview",form ?? project.startupForm] : command === "publish" ? ["publish","--target","linux-x64"] : ["run"];
+  const args = command === "preview" ? ["preview",form ?? project.startupForm] : command === "publish" ? ["publish","--target",target] : ["run"];
   if (!cli) args.unshift(...bunFlags,join(__dirname,"bin","qtf.mjs"));
   const task = new vscode.Task({type:"cuteforms",command}, vscode.TaskScope.Workspace,
     command, "CuteForms", new vscode.ProcessExecution(cli || "bun", args, {cwd:root}), ["$cuteforms"]);
@@ -99,7 +99,7 @@ async function launch(command: "run" | "preview" | "publish", selected?: Documen
       ended.dispose();
       if (e.exitCode !== 0) return void window.showErrorMessage("Publish failed. See the CuteForms terminal.");
       const answer = await window.showInformationMessage(`Published ${project.name} to dist/${project.name}.`, "Reveal");
-      if (answer) await commands.executeCommand("revealFileInOS", Uri.file(join(root, "dist", project.name, project.name)));
+      if (answer) await commands.executeCommand("revealFileInOS", Uri.file(join(root, "dist", project.name, project.name + exe)));
     });
   }
   await vscode.tasks.executeTask(task);

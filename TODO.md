@@ -36,8 +36,8 @@ Project and runtime
 - [x] CLI-wrapper helpers: `this.runProcess([...], { output })` streams into a text edit; `appendText` on text edits.
 - [x] Reproducible Linux `tar.gz` from `qtf publish --target linux-x64 --archive`.
 
-Windows (needs native Windows runners; GitHub Actions `windows-latest` may suffice)
-- [ ] Native Windows build of host and preview in CI.
+Windows (GitHub Actions `windows-latest`)
+- [x] Native Windows build of host and preview in CI.
 - [ ] Portable ZIP with `windeployqt`, Windows VSIX and GUI smoke tests.
 
 ## Error handling follow-up

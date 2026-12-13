@@ -13,11 +13,9 @@ import lgpl3 from "./licenses/LGPL-3.txt";
 import gpl3 from "./licenses/GPL-3.txt";
 
 // Linux and Windows on x64 are built natively; there is no cross-compilation.
-const windows = process.platform === "win32";
-const exe = windows ? ".exe" : "";
-export const target = (windows ? "windows" : process.platform) + "-" + process.arch;
+import { exe, target, windows } from "./flags.ts";
+export { target };
 const supported = ["linux-x64", "windows-x64"];
-export { bunFlags } from "./flags.ts";
 
 // The VSIX's bundled entry point lives beside both native binaries.
 const host = resolve(process.env.QTF_HOST ?? join(import.meta.dir,
@@ -64,7 +62,7 @@ export function doctor() {
     bun: Bun.version,
     platform,
     warnings,
-    target: process.platform + "-" + process.arch,
+    target,
     host: executable(host),
     preview: executable(preview),
     offscreen: true,
