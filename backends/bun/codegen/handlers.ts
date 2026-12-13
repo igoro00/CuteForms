@@ -4,8 +4,10 @@ import { registry } from "../../../packages/ui-xml/index.ts";
 import { basename } from "node:path";
 import { appendOverride, candidates, defaultHandler, formClass, methodOf } from "./classes.ts";
 
-export function parse(file: string, text: string) {
-  const form = basename(file, ".ts");
+export function parse(path: string, text: string) {
+  const form = basename(path, ".ts");
+  // TypeScript works with forward slashes, also on Windows.
+  const file = path.replace(/\\/g, "/");
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const options = { noResolve: true, noLib: true, types: [] };
   const host = ts.createCompilerHost(options);

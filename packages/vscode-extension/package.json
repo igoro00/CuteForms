@@ -66,7 +66,7 @@
         "source": "CuteForms",
         "fileLocation": "absolute",
         "pattern": {
-          "regexp": "^(/.*):(\\d+):(\\d+): (error|warning): (.*)$",
+          "regexp": "^((?:/|[A-Za-z]:\\\\).*):(\\d+):(\\d+): (error|warning): (.*)$",
           "file": 1,
           "line": 2,
           "column": 3,

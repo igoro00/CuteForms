@@ -245,8 +245,9 @@ export function eventMarkers<T extends object>(): T {
 function report(where: string, error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   const stack = error instanceof Error ? error.stack ?? "" : "";
-  const frame = stack.split("\n").map(line => /\(?(\/[^()]+):(\d+):(\d+)\)?$/.exec(line))
-    .find(m => m && !m[1].includes("/src/generated/") && !m[1].startsWith("/$bunfs/"));
+  // POSIX or Windows (C:\...) source paths; skip generated code and compiled bundles.
+  const frame = stack.split("\n").map(line => /\(?((?:\/|[A-Za-z]:\\)[^()]+):(\d+):(\d+)\)?$/.exec(line))
+    .find(m => m && !/[\\/]src[\\/]generated[\\/]/.test(m[1]) && !/^(\/\$bunfs\/|[A-Za-z]:\\~BUN\\)/i.test(m[1]));
   console.error((frame ? `${frame[1]}:${frame[2]}:${frame[3]}: ` : "") + `error: ${where}: ${message}`);
   if (stack) console.error(stack);
   if (!disconnected && supportsMessageBox)

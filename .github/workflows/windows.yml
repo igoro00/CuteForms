@@ -31,7 +31,7 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
       - name: Doctor
-        run: bun --no-env-file --config=NUL --no-install packages/cli/index.ts doctor --json
+        run: bun packages/cli/index.ts doctor --json
       - name: GUI smoke test (source run and published zip)
         run: python tests/windows/smoke.py
       - name: Windows VSIX

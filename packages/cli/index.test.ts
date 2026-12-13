@@ -15,7 +15,7 @@ function fixture() {
   return join(parent, "Sample");
 }
 afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { force: true, recursive: true });
+  for (const root of roots.splice(0)) rmSync(root, { force: true, recursive: true, maxRetries: 5 });
 });
 
 test("scaffold a generated startup file distinct from the user handler module", () => {
@@ -49,6 +49,7 @@ test("machine output and error statuses from actual CLI, no untrusted preloads",
     const result = spawnSync(process.execPath, [...bunFlags, join(import.meta.dir, "index.ts"), ...args, "--json"], {
       cwd: root, encoding: "utf8",
     });
+    if (result.status !== expectedStatus) console.error(result.stdout, result.stderr);
     expect(result.status).toBe(expectedStatus);
     const output = JSON.parse(result.stdout);
     expect(output.ok).toBe(expectedStatus === 0);

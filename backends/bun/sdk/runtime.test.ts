@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -84,7 +84,7 @@ await start(async () => ({ startup: "Main", forms: { Main: async () => ({ routes
     child.stdin.end();
     expect(await child.exited).toBe(0);
     const log = await errors;
-    expect(log).toContain(join(cwd, "start.ts") + ":4:27: error: saveFile: Kaboom");
+    expect(log).toContain(join(realpathSync.native(cwd), "start.ts") + ":4:27: error: saveFile: Kaboom");
     expect(log).toMatch(/start\.ts:7:\d+: error: background task: Timer broke/);
   } finally {
     child.kill();
