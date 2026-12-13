@@ -7,7 +7,7 @@ import {
   disconnectHandler, ensureHandler, formOf, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
   type BindingIssue, type CodeIssue,
 } from "../core/index.ts";
-import { addWidget, deleteWidget, moveWidget, newWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
+import { addWidget, deleteWidget, moveWidget, newWidget, reorderWidget, setLayout, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
 
 const { window, workspace, commands, Uri } = vscode;
 type Document = vscode.TextDocument;
@@ -324,6 +324,12 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
           const pos = patch({x:m.x,y:m.y});
           selection = freshName(m.className, reservedNames(widgets));
           next = addWidget(xml,{...newWidget(m.className,selection!,pos.x!,pos.y!),parent:String(m.parent ?? "")});
+        } else if (m.action === "layout") {
+          if (typeof m.parent !== "string" || !["","QVBoxLayout","QHBoxLayout","QGridLayout"].includes(m.kind)) throw Error("Invalid layout");
+          next = setLayout(xml,m.parent,m.kind);
+        } else if (m.action === "reorder") {
+          if (!widget?.editable || (m.delta !== 1 && m.delta !== -1)) throw Error("Select a control in a layout first.");
+          next = reorderWidget(xml,widget.name,m.delta);
         } else if (m.action === "move") {
           if (!widget?.editable) throw Error("Select an editable widget first.");
           const pos = patch({x:m.x,y:m.y});

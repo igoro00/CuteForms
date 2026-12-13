@@ -59,3 +59,17 @@ textarea { font:inherit;background:var(--vscode-input-background);color:var(--vs
 .hidden { opacity:.5;border:1px dashed #596576 }
 @media (max-width:570px) { aside { width:168px;padding:0 6px } header strong { display:none } }
 .ghost { position:absolute; pointer-events:none; background:#126fdd33; outline:1px dashed #126fdd }
+/* Approximate Qt layouts: 9 px margins, 6 px spacing; children fill across. */
+.lay-v,.lay-h,.lay-g { padding:9px;gap:6px }
+.lay-v { display:flex!important;flex-direction:column;align-items:stretch!important }
+.lay-h { display:flex!important;flex-direction:row;align-items:center!important }
+.lay-g { display:grid!important;grid-auto-columns:1fr;align-items:center }
+.QGroupBox.lay-v,.QGroupBox.lay-h,.QGroupBox.lay-g { padding-top:22px }
+.QGroupBox.lay-v > span,.QGroupBox.lay-h > span,.QGroupBox.lay-g > span { position:absolute;top:2px;left:0 }
+.managed { position:relative!important;left:auto!important;top:auto!important;width:auto!important;cursor:pointer }
+.lay-h > .managed { flex:1 }
+.managed > .resize { display:none }
+.layouts { display:flex;gap:4px;flex-wrap:wrap }
+.layouts button { width:auto!important;margin:0!important;flex:1 }
+.layouts button:last-child { color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground);border-color:transparent }
+.layouts button:disabled { opacity:.45;cursor:default }

@@ -1,6 +1,8 @@
 #include <QApplication>
 #include <QBuffer>
+#include <QBoxLayout>
 #include <QCheckBox>
+#include <QGridLayout>
 #include <QComboBox>
 #include <QGroupBox>
 #include <QProgressBar>
@@ -140,6 +142,32 @@ class Preview {
             t->setItem(r, c, new QTableWidgetItem(text));
     }
 
+    // One vertical, horizontal or grid layout of widgets; nested layouts and spacers are Designer's.
+    void layout(QWidget *owner, int depth) {
+        const auto kind = xml.attributes().value("class");
+        QLayout *box;
+        QGridLayout *grid = nullptr;
+        if (kind == u"QVBoxLayout") box = new QVBoxLayout(owner);
+        else if (kind == u"QHBoxLayout") box = new QHBoxLayout(owner);
+        else if (kind == u"QGridLayout") box = grid = new QGridLayout(owner);
+        else return xml.raiseError("Unsupported layout, use Qt Designer");
+        while (xml.readNextStartElement()) {
+            if (xml.name() != u"item") {
+                xml.skipCurrentElement();
+                continue;
+            }
+            const int row = xml.attributes().value("row").toInt(), column = xml.attributes().value("column").toInt();
+            while (xml.readNextStartElement()) {
+                if (xml.name() != u"widget") return xml.raiseError("Nested layouts and spacers: use Qt Designer");
+                const auto before = widgets.size();
+                add(owner, depth + 1);
+                if (xml.hasError() || widgets.size() <= before) return;
+                if (grid) grid->addWidget(widgets[before], row, column);
+                else static_cast<QBoxLayout *>(box)->addWidget(widgets[before]);
+            }
+        }
+    }
+
     void add(QWidget *parent, int depth) {
         if (depth > 32 || widgets.size() >= 512) {
             xml.raiseError("Too many widgets for preview");
@@ -186,7 +214,7 @@ class Preview {
             else if (xml.name() == u"item" && (qobject_cast<QComboBox *>(w) || qobject_cast<QListWidget *>(w))) item(w);
             else if (auto t = qobject_cast<QTableWidget *>(w);
                      t && (xml.name() == u"row" || xml.name() == u"column" || xml.name() == u"item")) cellEntry(t);
-            else if (xml.name() == u"layout") xml.raiseError("Preview requires absolute positions, use Qt Designer");
+            else if (xml.name() == u"layout") layout(w, depth);
             else xml.skipCurrentElement();
         }
         if (auto tabs = qobject_cast<QTabWidget *>(parent)) tabs->addTab(w, title);
@@ -220,6 +248,9 @@ public:
         const auto dpr = root->devicePixelRatioF();
         if (dpr <= 0 || dpr > 4 || root->width() * root->height() * dpr * dpr > 16000000)
             return false;
+        // Apply layouts without showing the window.
+        for (auto *w : widgets)
+            if (w->layout()) w->layout()->activate();
         QImage canvas(root->size() * dpr, QImage::Format_ARGB32_Premultiplied);
         if (canvas.isNull()) return false;
         canvas.setDevicePixelRatio(dpr);

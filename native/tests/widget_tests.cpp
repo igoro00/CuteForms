@@ -202,6 +202,32 @@ private slots:
         QVERIFY(hidden["general"] && !hidden["network"] && !hidden["host"]); // currentIndex 1
     }
 
+    void layouts() {
+        QProcess child;
+        child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});
+        child.write(R"(<ui version="4.0"><widget class="QWidget" name="Main">
+          <property name="geometry"><rect><x>0</x><y>0</y><width>300</width><height>200</height></rect></property>
+          <layout class="QVBoxLayout" name="v">
+           <item><widget class="QPushButton" name="first"><property name="geometry"><rect><x>200</x><y>150</y><width>10</width><height>10</height></rect></property></widget></item>
+           <item><widget class="QGroupBox" name="box"><layout class="QGridLayout" name="g">
+             <item row="0" column="1"><widget class="QLabel" name="right"/></item>
+             <item row="1" column="0"><widget class="QLabel" name="below"/></item>
+           </layout></widget></item>
+          </layout></widget></ui>)");
+        child.closeWriteChannel();
+        QVERIFY(child.waitForFinished(5000));
+        QCOMPARE(child.exitCode(), 0);
+        QHash<QString, QJsonObject> at;
+        for (auto w : QJsonDocument::fromJson(child.readAll()).object()["widgets"].toArray())
+            at[w.toObject()["name"].toString()] = w.toObject();
+        // The layout, not the stored geometry, places the button: full width, at the top.
+        QVERIFY(at["first"]["width"].toInt() > 250);
+        QVERIFY(at["first"]["y"].toInt() < 20);
+        QVERIFY(at["box"]["y"].toInt() > at["first"]["y"].toInt());
+        QVERIFY(at["right"]["x"].toInt() > at["below"]["x"].toInt());
+        QVERIFY(at["below"]["y"].toInt() > at["right"]["y"].toInt());
+    }
+
     void windowConstraints() {
         QProcess child;
         child.start(QCoreApplication::applicationDirPath() + "/qtf-preview", {"--render", "-"});

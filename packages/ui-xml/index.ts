@@ -1,5 +1,8 @@
 import { SaxesParser } from "saxes";
 
+export const layoutKinds = ["QVBoxLayout", "QHBoxLayout", "QGridLayout"] as const;
+export type LayoutKind = typeof layoutKinds[number];
+
 export type WindowProperties = {
   windowTitle: string;
   width: number;
@@ -32,6 +35,12 @@ export type Widget = {
   tabs: string[];
   /** Controls can be dropped into it: the form, a group box or a tab page. */
   container: boolean;
+  /** For containers: their layout, "" for absolute positions. */
+  layout: "" | LayoutKind;
+  /** Placed by its container's layout: no own position; grid cell if any. */
+  managed: boolean;
+  row: number;
+  column: number;
   toolTip: string;
   placeholderText: string;
   readOnly: boolean;
@@ -90,7 +99,7 @@ export function newWidget(className: string, name: string, x: number, y: number)
   const meta = registry[className];
   if (!meta) throw Error("Unsupported control");
   return { name, className, x, y, width: meta.width, height: meta.height, text: meta.text, editable: true,
-    parent: "", enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], columns: [], rows: [], tabs: [], container: className === "QGroupBox", toolTip: "", placeholderText: "", readOnly: false,
+    parent: "", enabled: true, visible: true, checked: false, value: 0, minimum: 0, maximum: 99, currentIndex: -1, currentRow: -1, items: [], columns: [], rows: [], tabs: [], container: className === "QGroupBox", layout: "", managed: false, row: 0, column: 0, toolTip: "", placeholderText: "", readOnly: false,
     ...meta.defaults };
 }
 
@@ -143,19 +152,28 @@ function parse(xml: string) {
   const root = roots[0]!;
   const nodes = elements.filter(element => element.tag === "widget");
   const seen = new Set<string>();
-  const absolute = root.attrs.class === "QWidget" && !root.children.some(c => c.tag === "layout");
-  // Absolute containers we can edit into: the form and group boxes without a layout.
   // Nearest enclosing widget (also through <layout><item>), so every widget has an owner.
   const up = new Map<Element, Element>();
   for (const element of elements) for (const child of element.children) up.set(child, element);
+  // Layouts we edit: one vertical, horizontal or grid layout whose items each hold one
+  // widget. Nested layouts and spacers stay Qt Designer's.
+  const layoutOf = (node: Element) => node.children.filter(c => c.tag === "layout");
+  const simple = (layout: Element) => (layoutKinds as readonly string[]).includes(layout.attrs.class) &&
+    layout.children.every(c => c.tag === "property" || (c.tag === "item" &&
+      c.children.length === 1 && c.children[0].tag === "widget"));
+  const canHold = (node: Element) => layoutOf(node).length === 0 || (layoutOf(node).length === 1 && simple(layoutOf(node)[0]));
+  const absolute = root.attrs.class === "QWidget" && canHold(root);
   const owner = new Map<Element, Element>();
   for (const node of nodes) {
     let at = up.get(node);
     while (at && at.tag !== "widget") at = up.get(at);
     if (at) owner.set(node, at);
   }
-  const direct = (node: Element) => up.get(node) === owner.get(node);
-  const free = (node: Element) => !node.children.some(c => c.tag === "layout") && direct(node);
+  // Directly in its container, or in an item of the container's simple layout.
+  const managedIn = (node: Element) => up.get(node)?.tag === "item" && up.get(up.get(node)!)?.tag === "layout" &&
+    up.get(up.get(up.get(node)!)!) === owner.get(node) && simple(up.get(up.get(node)!)!);
+  const direct = (node: Element) => up.get(node) === owner.get(node) || managedIn(node);
+  const free = (node: Element) => canHold(node) && direct(node);
   // A tab page is a plain QWidget directly inside a tab widget we can edit.
   const page = (node: Element) => node.attrs.class === "QWidget" && owner.get(node)?.attrs.class === "QTabWidget" &&
     up.get(node) === owner.get(node) && free(owner.get(node)!) && container(owner.get(owner.get(node)!));
@@ -209,6 +227,8 @@ function parse(xml: string) {
       minimum: int("minimum", 0), maximum: int("maximum", className === "QProgressBar" ? 100 : 99),
       value: int("value", 0), currentIndex: int("currentIndex", (className === "QComboBox" && items.length) || pages.length ? 0 : -1),
       currentRow: int("currentRow", -1), items, columns, rows, tabs, container: container(node),
+      layout: container(node) ? (layoutOf(node)[0]?.attrs.class ?? "") as Widget["layout"] : "",
+      managed: managedIn(node), row: Number(up.get(node)?.attrs.row ?? 0) || 0, column: Number(up.get(node)?.attrs.column ?? 0) || 0,
       toolTip: string("toolTip"), placeholderText: string("placeholderText"), readOnly: flag("readOnly", false),
     };
     if (node === root && absolute) {
@@ -225,7 +245,7 @@ function parse(xml: string) {
     }
     return widget;
   });
-  return { root, elements, nodes, widgets, absolute };
+  return { root, elements, nodes, widgets, absolute, up };
 }
 
 function property(node: Element, key: string) {
@@ -246,6 +266,20 @@ function containerNode(parsed: ReturnType<typeof parse>, parent: string) {
   return parsed.nodes[index];
 }
 
+// Add a widget's XML to a container: into its layout (as a new <item>) or as a child.
+function appendInto(xml: string, target: Element, widgetXml: string): Edit {
+  const layout = target.children.find(c => c.tag === "layout");
+  if (!layout) return appendChild(xml, target, widgetXml + "\n");
+  const rows = layout.children.filter(c => c.tag === "item").map(i => Number(i.attrs.row ?? -1));
+  const cell = layout.attrs.class === "QGridLayout" ? ` row="${Math.max(-1, ...rows) + 1}" column="0"` : "";
+  return appendChild(xml, layout, `<item${cell}>${widgetXml}</item>\n`);
+}
+
+// The element that holds a widget in its container: the widget, or its layout item.
+function slot(parsed: ReturnType<typeof parse>, node: Element) {
+  return parsed.widgets[parsed.nodes.indexOf(node)].managed ? parsed.up.get(node)! : node;
+}
+
 function appendChild(xml: string, target: Element, text: string): Edit {
   if (target.end === target.openEnd) return insert(xml, target, text);
   const at = target.children.find(c => c.tag === "zorder")?.start ?? target.closeStart;
@@ -263,9 +297,86 @@ export function moveWidget(xml: string, name: string, parent: string, x: number,
   if (target.start >= node.start && target.end <= node.end) throw Error("Cannot move a group box into itself");
   // References by z-order or buddies would point into the wrong parent.
   checkReferences(parsed.elements, name);
-  const moved = render(xml, [{ from: node.start, to: node.end, text: "" },
-    appendChild(xml, target, xml.slice(node.start, node.end) + "\n")]);
+  const from = slot(parsed, node);
+  const moved = render(xml, [{ from: from.start, to: from.end, text: "" },
+    appendInto(xml, target, xml.slice(node.start, node.end))]);
   return updateWidget(moved, name, { x, y });
+}
+
+/** Move a control one place earlier (-1) or later (+1) in a vertical or horizontal layout. */
+export function reorderWidget(xml: string, name: string, delta: -1 | 1): string {
+  const parsed = parse(xml);
+  const index = parsed.widgets.findIndex(w => w.name === name);
+  const widget = parsed.widgets[index];
+  if (!widget?.editable || !widget.managed) unsafe("Not in an editable layout: " + name);
+  const item = parsed.up.get(parsed.nodes[index])!;
+  const layout = parsed.up.get(item)!;
+  if (layout.attrs.class === "QGridLayout") unsafe("Reordering grid cells");
+  const items = layout.children.filter(c => c.tag === "item");
+  const other = items[items.indexOf(item) + delta];
+  if (!other) return xml;
+  const [a, b] = delta < 0 ? [other, item] : [item, other];
+  return render(xml, [{ from: a.start, to: b.end,
+    text: xml.slice(b.start, b.end) + xml.slice(a.end, b.start) + xml.slice(a.start, a.end) }]);
+}
+
+/**
+ * Lay out a container's controls (kind) or break its layout (""). Controls are
+ * ordered by position; their geometry stays in the XML (Qt ignores it inside a
+ * layout), so breaking the layout restores where they were.
+ */
+export function setLayout(xml: string, parent: string, kind: "" | LayoutKind): string {
+  const parsed = parse(xml);
+  const target = containerNode(parsed, parent);
+  const owned = parsed.widgets.filter((w, i) => w.parent === parent && w.editable && parsed.nodes[i] !== target &&
+    !(w.container && w.className === "QWidget"));
+  const layout = target.children.find(c => c.tag === "layout");
+  const nodeOf = (w: Widget) => parsed.nodes[parsed.widgets.indexOf(w)];
+  if (!kind) {
+    if (!layout) return xml;
+    // Designer-made layouts may lack positions: stack those below each other.
+    let y = 10;
+    const missing: Widget[] = [];
+    const children = owned.map(w => {
+      const node = nodeOf(w);
+      if (!property(node, "geometry")) missing.push(w);
+      return xml.slice(node.start, node.end) + "\n";
+    }).join("");
+    let next = render(xml, [{ from: layout.start, to: layout.end, text: children.trimEnd() }]);
+    for (const w of missing) {
+      next = updateWidget(next, w.name, { x: 10, y, width: w.width, height: w.height });
+      y += w.height + 6;
+    }
+    return next;
+  }
+  if (layout) unsafe("This container already has a layout. Break it first");
+  if (target.children.some(c => c.tag === "widget" && !owned.some(w => nodeOf(w) === c)))
+    unsafe("The container holds controls this editor cannot place");
+  if (!(layoutKinds as readonly string[]).includes(kind)) throw Error("Unknown layout " + kind);
+  // Order: rows top to bottom (a control starts a new row below half the row's height), then left to right.
+  const sorted = [...owned].sort((a, b) => kind === "QHBoxLayout" ? a.x - b.x : a.y - b.y || a.x - b.x);
+  const cells: { w: Widget; row: number; column: number }[] = [];
+  if (kind === "QGridLayout") {
+    let row = -1, top = -Infinity, height = 0;
+    const rows: Widget[][] = [];
+    for (const w of sorted) {
+      if (w.y >= top + height / 2) { rows[++row] = []; top = w.y; height = w.height; }
+      rows[row].push(w);
+    }
+    rows.forEach((r, i) => r.sort((a, b) => a.x - b.x).forEach((w, j) => cells.push({ w, row: i, column: j })));
+  } else sorted.forEach((w, i) => cells.push({ w, row: i, column: 0 }));
+  const names = new Set(parsed.elements.map(e => e.attrs.name).filter(Boolean));
+  const stem = { QVBoxLayout: "verticalLayout", QHBoxLayout: "horizontalLayout", QGridLayout: "gridLayout" }[kind];
+  let layoutName = stem;
+  for (let n = 2; names.has(layoutName); n++) layoutName = stem + "_" + n;
+  const items = cells.map(({ w, row, column }) => {
+    const node = nodeOf(w);
+    const cell = kind === "QGridLayout" ? ` row="${row}" column="${column}"` : "";
+    return `<item${cell}>${xml.slice(node.start, node.end)}</item>\n`;
+  }).join("");
+  const edits: Edit[] = owned.map(w => ({ from: nodeOf(w).start, to: nodeOf(w).end, text: "" }));
+  edits.push(appendChild(xml, target, `<layout class="${kind}" name="${layoutName}">\n${items}</layout>\n`));
+  return render(xml, edits);
 }
 
 export function parseUi(xml: string): Widget[] {
@@ -403,7 +514,7 @@ export function addWidget(xml: string, widget: Widget): string {
       Object.assign(fields, { [key]: value });
   }
   const tag = '<widget class="' + widget.className + '" name="' + widget.name + '"></widget>\n';
-  return updateWidget(render(xml, [appendChild(xml, target, tag)]), widget.name, fields);
+  return updateWidget(render(xml, [appendInto(xml, target, tag.trimEnd())]), widget.name, fields);
 }
 
 export function updateWidget(xml: string, name: string, patch: Partial<Widget>): string {
@@ -543,15 +654,17 @@ export function updateWidget(xml: string, name: string, patch: Partial<Widget>):
 }
 
 export function deleteWidget(xml: string, name: string): string {
-  const { widgets, nodes, elements } = parse(xml);
+  const parsed = parse(xml);
+  const { widgets, nodes, elements } = parsed;
   const index = widgets.findIndex(w => w.name === name);
   const node = nodes[index];
   // A group box goes with its contents, if every one of them is a simple control.
   const inside = nodes.filter(n => n.start >= node?.start && n.end <= node?.end);
   const ok = (w?: Widget) => w && (w.editable || (w.container && !!w.parent));
   if (!node || !widgets[index].editable || inside.some(n => !ok(widgets[nodes.indexOf(n)]) ||
-      n.children.some(c => !["property", "item", "row", "column", "widget", "attribute"].includes(c.tag))))
+      n.children.some(c => !["property", "item", "row", "column", "widget", "attribute", "layout"].includes(c.tag))))
     unsafe("Only simple absolute widgets may be deleted");
   for (const n of inside) checkReferences(elements, n.attrs.name);
-  return xml.slice(0, node.start) + xml.slice(node.end);
+  const removed = slot(parsed, node);
+  return xml.slice(0, removed.start) + xml.slice(removed.end);
 }

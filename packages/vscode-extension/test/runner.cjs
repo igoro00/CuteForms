@@ -163,6 +163,17 @@ exports.run=async function() {
   const theirs=await conflict("Load from Disk");
   assert.equal(doc.getText(),theirs);
   console.log("External save during unsaved edits: keep mine and load from disk passed");
+  await mouse("layout");
+  let laid=doc.getText();
+  assert.equal(parentOf(laid,"pushButton2"),"groupBox1");
+  assert.match(laid,/name="groupBox1">[\s\S]*?<layout class="QVBoxLayout" name="verticalLayout">\n<item><widget class="QPushButton" name="pushButton2">[\s\S]*?<item><widget class="QLabel" name="label2">/);
+  await mouse("breakLayout");
+  laid=doc.getText();
+  assert(!/QVBoxLayout/.test(laid));
+  assert.deepEqual(geom("label2"),[40,50]);
+  assert.equal(parentOf(laid,"pushButton2"),"groupBox1");
+  assert(await doc.save());
+  console.log("Layouts: vertical layout on a group box, add into it, reorder, break back to positions passed");
   await mouse("window");
   const resized=doc.getText();
   assert.match(resized,/<string>Reader &amp; Writer<\/string>/);

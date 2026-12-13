@@ -26,7 +26,7 @@ Designer
 - [x] Snap to grid while dragging and resizing (10 px, hold Alt for pixel precision).
 - [x] Multi-selection (Ctrl/Shift+click, rectangle, Ctrl+A), moving several controls, arrow-key nudging, delete selection.
 - [x] Clipboard: copy, cut, paste (also between forms), duplicate (Ctrl+D).
-- [ ] Layout editing: horizontal, vertical and grid layouts.
+- [x] Layout editing: vertical, horizontal and grid layouts on the form, group boxes and tab pages; add, remove and reorder laid-out controls; break back to positions. Nested layouts and spacers stay Qt Designer's.
 - [x] Robust external-edit handling: a save by Qt Designer during unsaved designer edits asks Load from Disk / Keep My Changes.
 
 Project and runtime

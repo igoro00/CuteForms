@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { addWidget, deleteWidget, moveWidget, newWidget, parseUi, registry, updateWidget, updateWindow } from "./index.ts";
+import { addWidget, deleteWidget, moveWidget, newWidget, parseUi, registry, reorderWidget, setLayout, updateWidget, updateWindow } from "./index.ts";
 
 const xml = '<ui version="4.0"><widget class="QWidget" name="Main"/></ui>';
 
@@ -100,8 +100,11 @@ test("group boxes hold controls with relative coordinates; moving preserves the 
   expect(() => moveWidget(nested, "box", "sub", 0, 0)).toThrow(/itself/);
   expect(parseUi(nested).map(w => w.name)).toEqual(["Main", "box", "inner", "sub"]);
   expect(parseUi(deleteWidget(nested, "box")).map(w => w.name)).toEqual(["Main"]);
+  // A simple layout accepts controls as new items; a nested one stays Designer-only.
   const laidOut = xml.replace("/>", '><widget class="QGroupBox" name="g"><layout class="QVBoxLayout" name="l"/></widget></widget>');
-  expect(() => addWidget(laidOut, { ...newWidget("QLabel", "x", 0, 0), parent: "g" })).toThrow(/container/);
+  expect(addWidget(laidOut, { ...newWidget("QLabel", "x", 0, 0), parent: "g" })).toContain('<layout class="QVBoxLayout" name="l"><item><widget class="QLabel" name="x">');
+  const nestedLayout = laidOut.replace('name="l"/>', 'name="l"><item><layout class="QHBoxLayout" name="h"/></item></layout>');
+  expect(() => addWidget(nestedLayout, { ...newWidget("QLabel", "x", 0, 0), parent: "g" })).toThrow(/container/);
 });
 
 test("tab widgets: pages are containers; titles add, rename and remove empty pages", () => {
@@ -119,4 +122,39 @@ test("tab widgets: pages are containers; titles add, rename and remove empty pag
   expect(parseUi(updateWidget(moved, "tabs", { tabs: ["A", "B", "C"] })).find(w => w.name === "go")!.parent).toBe("tab3");
   expect(parseUi(updateWidget(text, "tabs", { tabs: ["A", "B"] })).find(w => w.name === "go")!.parent).toBe("tab2");
   expect(parseUi(deleteWidget(text, "tabs")).map(w => w.name)).toEqual(["Main"]);
+});
+
+test("layouts: apply in position order, edit and reorder items, add and remove, break back to positions", () => {
+  let text = xml;
+  for (const [name, x, y] of [["c", 200, 60], ["a", 10, 10], ["b", 10, 60], ["d", 200, 10]] as const)
+    text = addWidget(text, newWidget("QPushButton", name, x, y));
+  const absolute = text;
+  const vertical = setLayout(text, "", "QVBoxLayout");
+  const form = parseUi(vertical);
+  expect(form[0]).toMatchObject({ layout: "QVBoxLayout", container: true });
+  expect(form.slice(1).map(w => [w.name, w.managed, w.editable])).toEqual(
+    [["a", true, true], ["d", true, true], ["b", true, true], ["c", true, true]]);
+  expect(vertical).toContain('<layout class="QVBoxLayout" name="verticalLayout">');
+  // Properties of laid-out controls stay editable; order can change.
+  const edited = updateWidget(vertical, "b", { text: "Zażółć" });
+  expect(parseUi(edited).find(w => w.name === "b")!.text).toBe("Zażółć");
+  expect(parseUi(reorderWidget(edited, "b", -1)).slice(1).map(w => w.name)).toEqual(["a", "b", "d", "c"]);
+  expect(reorderWidget(edited, "a", -1)).toBe(edited);
+  const added = addWidget(edited, newWidget("QLabel", "e", 0, 0));
+  expect(parseUi(added).find(w => w.name === "e")).toMatchObject({ managed: true });
+  expect(parseUi(deleteWidget(added, "e")).map(w => w.name)).toEqual(["Main", "a", "d", "b", "c"]);
+  // Breaking the layout returns every control to its old position.
+  const broken = setLayout(vertical, "", "");
+  expect(parseUi(broken).slice(1).map(w => [w.name, w.x, w.y, w.managed]).sort()).toEqual(
+    [["a", 10, 10, false], ["b", 10, 60, false], ["c", 200, 60, false], ["d", 200, 10, false]]);
+  expect(() => setLayout(vertical, "", "QHBoxLayout")).toThrow(/Break it first/);
+  // Grid: rows by y, columns by x.
+  const grid = parseUi(setLayout(absolute, "", "QGridLayout"));
+  expect(grid.slice(1).map(w => [w.name, w.row, w.column])).toEqual([["a", 0, 0], ["d", 0, 1], ["b", 1, 0], ["c", 1, 1]]);
+  expect(() => reorderWidget(setLayout(absolute, "", "QGridLayout"), "a", 1)).toThrow();
+  // Moving a control out of a layout into a group box and back.
+  const withBox = addWidget(setLayout(absolute, "", "QHBoxLayout"), newWidget("QGroupBox", "box", 0, 0));
+  const out = moveWidget(withBox, "a", "box", 5, 25);
+  expect(parseUi(out).find(w => w.name === "a")).toMatchObject({ parent: "box", managed: false, x: 5 });
+  expect(parseUi(moveWidget(out, "a", "", 0, 0)).find(w => w.name === "a")).toMatchObject({ parent: "", managed: true });
 });

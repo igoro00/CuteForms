@@ -59,6 +59,19 @@ function field(key:string, value:Value, change:(value:Value)=>void) {
   };
 }
 
+// Layout buttons for a container ("" = the form itself).
+function layoutTools(parent:string, current:string) {
+  element("h3",aside,"Layout");
+  const row = element("div",aside);
+  row.className = "layouts";
+  for (const [kind,label] of [["QVBoxLayout","Vertical"],["QHBoxLayout","Horizontal"],["QGridLayout","Grid"],["","Break"]]) {
+    const button = element("button",row,label);
+    button.dataset.layout = kind || "break";
+    button.disabled = kind ? !!current : !current;
+    button.onclick = () => send("layout",{parent,kind});
+  }
+}
+
 function inspect(widget?:Widget) {
   aside.replaceChildren();
   const form = widgets[0]?.window;
@@ -67,6 +80,7 @@ function inspect(widget?:Widget) {
     for (const [key,value] of Object.entries(form)) {
       field(key,value,current=>send("window",{patch:{[key]:current}}));
     }
+    layoutTools("", widgets[0].layout);
     element("p",aside,"Drag a blue handle to resize the window. Select a control to edit it or double-click to open its handler.");
     return;
   }
@@ -78,11 +92,24 @@ function inspect(widget?:Widget) {
   }
   element("h3",aside,widget.className);
   const meta = metadata[widget.className]!;
-  for (const key of ["name","x","y","width","height",...meta.properties] as (keyof Omit<Widget,"window">)[]) {
+  // A layout places its controls: no position fields, but an order.
+  const geometry = widget.managed ? [] : ["x","y","width","height"];
+  for (const key of ["name",...geometry,...meta.properties] as (keyof Omit<Widget,"window">)[]) {
     field(key,widget[key],current=>{
       if (key === "name") send("rename",{value:current});
       else send("update",{patch:{[key]:current}});
     });
+  }
+  if (widget.managed && widgets.find(w => w.name === widget.parent || (!widget.parent && w === widgets[0]))?.layout !== "QGridLayout") {
+    const row = element("div",aside);
+    row.className = "layouts";
+    element("button",row,"Move up").onclick = () => send("reorder",{delta:-1});
+    element("button",row,"Move down").onclick = () => send("reorder",{delta:1});
+  }
+  if (widget.className === "QGroupBox" && widget.container) layoutTools(widget.name, widget.layout);
+  if (widget.className === "QTabWidget") {
+    const page = widgets.filter(p => p.parent === widget.name && p.container)[widget.currentIndex];
+    if (page) layoutTools(page.name, page.layout);
   }
   element("h3",aside,"Events");
   if (meta.signal) element("button",aside,meta.signal + " ↗").onclick=()=>send("handler");
@@ -131,12 +158,21 @@ function grid(e:{altKey:boolean}) {
   return (v:number) => e.altKey ? Math.round(v) : Math.round(v/10)*10;
 }
 
-function place(item:HTMLElement, w:Pick<Widget,"x"|"y"|"width"|"height">) {
+function place(item:HTMLElement, w:Pick<Widget,"x"|"y"|"width"|"height"> & Partial<Pick<Widget,"managed"|"row"|"column">>) {
+  if (w.managed) {
+    // The container's CSS layout positions it, as Qt's layout would.
+    item.style.minHeight = w.height + "px";
+    item.style.gridRow = String(w.row! + 1);
+    item.style.gridColumn = String(w.column! + 1);
+    return;
+  }
   item.style.left = w.x + "px";
   item.style.top = w.y + "px";
   item.style.width = w.width + "px";
   item.style.height = w.height + "px";
 }
+
+const layoutClass = { "": "", QVBoxLayout: "lay-v", QHBoxLayout: "lay-h", QGridLayout: "lay-g" } as const;
 
 // `selected` is the primary control (inspector); `group` holds every selected control.
 let group = new Set<string>();
@@ -206,6 +242,8 @@ function control(w:Widget) {
   handle.className = "resize";
   item.dataset.widget = w.name;
   item.className = "control " + w.className;
+  item.classList.toggle("managed", w.managed);
+  if (w.layout) item.classList.add(layoutClass[w.layout]);
   item.title = w.name + (w.visible ? "" : " (hidden)") + (w.toolTip ? "\n" + w.toolTip : "");
   item.classList.toggle("muted",!w.enabled);
   item.classList.toggle("hidden",!w.visible);
@@ -227,6 +265,7 @@ function control(w:Widget) {
       };
       const div = element("div",item);
       div.className = "page";
+      if (page.layout) div.classList.add(layoutClass[page.layout]);
       div.dataset.widget = page.name;
       div.hidden = i !== w.currentIndex;
     });
@@ -241,6 +280,7 @@ function control(w:Widget) {
       return select(names.has(w.name) ? w.name : [...names].at(-1) ?? "", [...names]);
     }
     select(w.name, group.has(w.name) ? [...group] : [w.name]);
+    if (w.managed) return; // Its layout decides where it goes.
     const resize = e.target === handle;
     item.setPointerCapture(e.pointerId);
     let patch:Partial<Widget> = {};
@@ -393,8 +433,9 @@ window.addEventListener("message",e=>{
   metadata = data.registry;
   const [form,...items] = widgets;
   canvas.replaceChildren();
+  canvas.className = form?.layout ? layoutClass[form.layout] : "";
   frame.querySelectorAll("[data-edge]").forEach(handle=>handle.remove());
-  issues.textContent = data.issue || (items.some(w=>!w.editable) ? "Some widgets are preserved but not displayed. Edit them in Qt Designer." : "");
+  issues.textContent = data.issue || (items.some(w=>!w.editable && !w.container) ? "Some widgets are preserved but not displayed. Edit them in Qt Designer." : "");
   for (const { binding, kind, message } of data.problems as BindingIssue[]) {
     const row = element("div",issues);
     element("span",row,message);
