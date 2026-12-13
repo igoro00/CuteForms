@@ -30,6 +30,7 @@ export default class Main extends MainForm {
     return Bun.write(process.env.QTF_PROBE! + "/" + name, value);
   }
   override async onLoad() { await this.probe("loaded", "1"); }
+  override async onClosed() { await this.probe("closed", "1"); }
   override async btnRun_Click(checked: boolean): Promise<void> {
     const text = await Bun.file(process.env.QTF_PROBE! + "/input").text();
     await this.btnRun.setText(text);
@@ -85,9 +86,12 @@ def exercise(command, cwd, probe, env):
             user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE, like the title bar button
             logs, _ = app.communicate(timeout=20)
             assert app.returncode == 0, logs
+            assert "using stdio" not in logs and "EPIPE" not in logs, logs
+            assert (probe / "closed").read_text() == "1", logs
         except BaseException:
-            app.kill()
-            print(app.communicate()[0])
+            if app.poll() is None:
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(app.pid)], timeout=10)
+                print(app.communicate(timeout=10)[0])
             raise
 
 

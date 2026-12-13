@@ -308,6 +308,11 @@ async function receive() {
       }
     }
     if (length) throw Error("Truncated Qt frame");
+  } catch (error) {
+    // Bun on Windows reports EOF from a disconnected Qt named pipe as EPIPE.
+    const pipe = error as NodeJS.ErrnoException;
+    if (process.platform !== "win32" || input === process.stdin || length ||
+        pipe.code !== "EPIPE" || pipe.syscall !== "read") throw error;
   } finally {
     disconnected = true;
     for (const reply of pending.values()) reply.reject(Error("Qt host disconnected"));
@@ -321,11 +326,15 @@ export async function start(load: () => Promise<{ startup: string; forms: Record
   delete process.env.CUTEFORMS_IPC; // Not for child processes.
   // Connect before user code runs, so stdout stays an ordinary log stream.
   const socket = ipc ? await new Promise<ReturnType<typeof connect> | undefined>(resolve => {
-    const s = connect(ipc, () => resolve(s));
-    s.once("error", error => {
+    const s = connect(ipc, () => {
+      s.off("error", fallback);
+      resolve(s);
+    });
+    function fallback(error: Error) {
       console.error("CuteForms: local socket unavailable, using stdio:", error.message);
       resolve(undefined);
-    });
+    }
+    s.once("error", fallback);
   }) : undefined;
   if (socket) {
     output = socket;
