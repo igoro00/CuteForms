@@ -281,6 +281,8 @@ exports.run=async function() {
   // A failing handler is reported in Problems at the user's line and in a
   // native dialog; the application keeps running and exits normally.
   writeFileSync(root.fsPath+"/src/start.ts",'import { start } from "./generated/runtime";\nawait start(() => import("./generated/registry"));\n');
+  const helper=vscode.Uri.joinPath(root,"src/helper.ts");
+  writeFileSync(helper.fsPath,'import { form } from "./generated/Settings.generated";\nexport const read = () => form.oldButton;\n');
   const sourceDoc=await vscode.workspace.openTextDocument(source);
   const failing=new vscode.WorkspaceEdit();
   failing.replace(source,new vscode.Range(sourceDoc.positionAt(0),sourceDoc.positionAt(sourceDoc.getText().length)),
@@ -306,6 +308,8 @@ exports.run=async function() {
   assert.equal(problem.range.start.line,5);
   const typo=vscode.languages.getDiagnostics(source).find(d=>d.message.includes("Unknown override label_Clik"));
   assert(typo && typo.severity===vscode.DiagnosticSeverity.Warning && typo.range.start.line===7,"Expected a located typo warning");
+  const stale=vscode.languages.getDiagnostics(helper).find(d=>d.message.includes("Unknown member Settings.oldButton"));
+  assert(stale && stale.range.start.line===1 && stale.range.start.character===31,"Expected a located stale control warning");
   console.log("Runtime error and override typo reported in Problems; app kept running");
   console.log("CuteForms VSIX integration passed");
 };

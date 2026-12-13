@@ -42,7 +42,7 @@ Windows (GitHub Actions `windows-latest`)
 
 ## Error handling follow-up
 
-- [ ] Detect stale references outside `src/Main.ts`.
+- [x] Detect stale references outside `src/Main.ts` (typed property and literal bracket accesses in `src`).
 - [x] Navigate to the failing source location from diagnostics.
 - [x] Improve runtime exception reporting for callbacks.
 - [x] Publish from VS Code.

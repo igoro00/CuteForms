@@ -1,6 +1,6 @@
 /// <reference path="../sdk/text.d.ts" />
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { bindingIssues, type BindingIssue, type CodeIssue, type Project } from "../../../packages/core/project.ts";
@@ -47,7 +47,7 @@ function analyze(project: Project, source?: string) {
   return {project, active:active(), issues, warnings, methods, parsed};
 }
 
-function generated(project: Project, parsed?: ReturnType<typeof parse>, contract = project): Edit[] {
+function formTypes(project: Project, contract = project) {
   const controls = project.widgets.filter(w => registry[w.className]).map(w => {
     const keys = registry[w.className].properties.flatMap(p => {
       const suffix = p[0].toUpperCase() + p.slice(1);
@@ -57,12 +57,74 @@ function generated(project: Project, parsed?: ReturnType<typeof parse>, contract
     return "  [" + name + "]: control(" + name + ") as Pick<ReturnType<typeof control>, " +
       keys.map(k => JSON.stringify(k)).join(" | ") + ">,";
   });
-  const form = marker + `import { control, Form, eventMarkers, type EventMarker } from "./runtime";
+  return marker + `import { control, Form, eventMarkers, type EventMarker } from "./runtime";
 export { dialog, quit, closeForm } from "./runtime";
 export const form = {
 ${controls.join("\n")}
 } as const;
 ` + classSource(contract);
+}
+
+// Resolve only local source and the current in-memory facade, never packages,
+// workspace compiler plugins or stale files in src/generated.
+function staleReferences(project: Project): CodeIssue[] {
+  const src = join(project.root, "src");
+  const files = new Map<string, string>();
+  function collect(dir: string) {
+    for (const entry of readdirSync(join(src, dir), { withFileTypes: true })) {
+      const path = dir + "/" + entry.name;
+      if (entry.isDirectory() && path !== "/generated" && entry.name !== "node_modules") collect(path);
+      if (entry.isFile() && /\.tsx?$/.test(path) && !path.endsWith(".d.ts")) files.set(path, read(join(src, path)));
+    }
+  }
+  collect("");
+  const inputs = [...files.keys()];
+  const facade = `/generated/${project.form}.generated.ts`;
+  files.set(facade, formTypes(project));
+  files.set("/generated/runtime.ts", sdk);
+  const options = { noLib: true, types: [], moduleResolution: ts.ModuleResolutionKind.Node10 };
+  const program = ts.createProgram(inputs, options, {
+    getCurrentDirectory: () => "/", getCanonicalFileName: x => x, useCaseSensitiveFileNames: () => true,
+    getDefaultLibFileName: () => "", getNewLine: () => "\n", writeFile() {},
+    fileExists: path => files.has(path), readFile: path => files.get(path),
+    getSourceFile: (path, target) => files.has(path) ? ts.createSourceFile(path, files.get(path)!, target, true) : undefined,
+  });
+  const generated = program.getSourceFile(facade);
+  if (!generated) return [];
+  const checker = program.getTypeChecker();
+  const types = new Set<ts.Type>();
+  for (const symbol of checker.getExportsOfModule(checker.getSymbolAtLocation(generated)!)) {
+    if (symbol.name === project.form + "Form") types.add(checker.getDeclaredTypeOfSymbol(symbol));
+    if (symbol.name === "form" || symbol.name === "events") types.add(checker.getTypeOfSymbol(symbol));
+  }
+  const warnings: CodeIssue[] = [];
+  for (const path of inputs) {
+    if (path === `/${project.form}.ts`) continue;
+    const source = program.getSourceFile(path)!;
+    function visit(node: ts.Node) {
+      if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+        const key = ts.isPropertyAccessExpression(node) ? node.name :
+          ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression : undefined;
+        if (key) {
+          const type = checker.getTypeAtLocation(node.expression);
+          const name = key.text;
+          if ((types.has(type) || type.isClass() && type.getBaseTypes()?.some(base => types.has(base))) &&
+              !type.getProperty(name) && !Object.hasOwn(Object.prototype, name)) {
+            const { line, character } = source.getLineAndCharacterOfPosition(key.getStart(source));
+            warnings.push({ message: `Unknown member ${project.form}.${name}. Check the control name in ${project.form}.ui.`,
+              at: { file: join(src, path), line, column: character } });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  return warnings;
+}
+
+function generated(project: Project, parsed?: ReturnType<typeof parse>, contract = project): Edit[] {
+  const form = formTypes(project, contract);
   const { form: name, startupForm } = project;
   // registry.ts lists every form; each form has its own generated module and routes.
   const loaders = project.forms.map(f => `  ${JSON.stringify(f)}: () => import("./${f}.registry"),`);
@@ -145,6 +207,7 @@ export const adapter: LanguageAdapter = {
   id: "bun",
   inspect(project, source) {
     const {project: effective, active, issues, warnings, methods} = analyze(project,source);
+    if (source === undefined) warnings.push(...staleReferences(effective));
     return {project:effective, active, issues, warnings, methods};
   },
   renameReferences(project, oldName, newName) {

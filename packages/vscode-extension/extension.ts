@@ -158,7 +158,9 @@ function patch(value:unknown):Partial<Widget> {
   return value;
 }
 
-function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, diagnostics:vscode.DiagnosticCollection) {
+function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri) {
+  // Several open forms may report references in the same helper file.
+  const diagnostics = vscode.languages.createDiagnosticCollection("cuteforms");
   requireTrust();
   const view = panel.webview;
   const root = projectRoot(doc.fileName);
@@ -401,8 +403,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   ];
   panel.onDidDispose(()=>{
     listeners.forEach(l=>l.dispose());
-    diagnostics.delete(doc.uri);
-    for (const file of sourceDiagnostics) diagnostics.delete(Uri.file(file));
+    diagnostics.dispose();
     // VS Code can close a discarded draft without another document change.
     if (draftTypes) {
       try { syncTypes(); }
@@ -413,10 +414,9 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
 }
 
 export function activate(context:vscode.ExtensionContext) {
-  const diagnostics = vscode.languages.createDiagnosticCollection("cuteforms");
-  context.subscriptions.push(diagnostics,
+  context.subscriptions.push(
     window.registerCustomEditorProvider("cuteforms.designer",{
-      resolveCustomTextEditor(doc,panel){resolve(doc,panel,Uri.joinPath(context.extensionUri,"dist"),diagnostics);}
+      resolveCustomTextEditor(doc,panel){resolve(doc,panel,Uri.joinPath(context.extensionUri,"dist"));}
     }),
     commands.registerCommand("cuteforms.create",guarded(create)),
     commands.registerCommand("cuteforms.addForm",(name?: string)=>guarded(()=>addForm(name))()),

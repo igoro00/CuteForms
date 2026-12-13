@@ -5,9 +5,9 @@ import { readProject, type Binding, type Project, type SourceLocation } from "./
 
 export { loadProject, readProject, type Project, type Binding, type BindingIssue, type CodeIssue, type SourceLocation } from "./project.ts";
 
-function strict(...lists: { message: string }[][]) {
+function strict(...lists: { message: string; at?: SourceLocation }[][]) {
   const problems = lists.flat();
-  if (problems.length) throw Error(problems.map(i => i.message).join("\n"));
+  if (problems.length) throw Error(problems.map(i => position(i.at) + i.message).join("\n"));
 }
 
 /** "file:line:col: " with one-based numbers, as compilers print it. */

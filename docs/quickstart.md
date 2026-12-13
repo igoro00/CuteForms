@@ -161,7 +161,8 @@ The empty handler is ready for your code. Build produces dist/.build and publish
 
 Save the form and code. **Run** reports broken events and keeps the remaining callbacks active. **Preview** still shows the form. `qtf validate`, `generate`, `build` and `publish` require all bindings to be valid.
 
-- **Renaming a control:** change `objectName` in the designer. **Update References** updates direct `form.oldName` and `form["oldName"]` accesses in `src/Main.ts` together with the form and binding. Cancel to leave all files alone. The handler name stays stable. Check other files, destructuring and dynamic keys manually.
+- **Renaming a control:** change `objectName` in the designer. **Update References** updates direct `this.oldName`, `form.oldName` and literal bracket accesses in the form's own source, its binding and default-named overrides. Custom handler names stay stable. Cancel to leave all files alone.
+- **Other files:** Run and the designer warn about stale `form`, `events` and typed form instance accesses in other `.ts`/`.tsx` files under `src`. Click the warning in Problems to fix the reference. Validate, Generate and Publish require these fixes. Helpers are never rewritten. Check destructuring, dynamic keys and untyped values manually.
 - **External rename:** use **Reconnect…** on the orphan diagnostic to choose the new, unbound widget with the same signal. For a deleted widget, restore it or choose **Disconnect event** to remove only the link.
 - **Deleted callback:** restore the original body from undo or version control, or choose **Recreate empty callback** to start with a typed stub. **Disconnect event** removes the binding without deleting user code. If you renamed the export by mistake, restore its original ID.
 

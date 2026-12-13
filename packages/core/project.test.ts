@@ -104,6 +104,39 @@ function unrelated(ui: any) { return ui.btnRun; }
   expect(validate(root).bindings[0].handler).toBe("Main.btnRun_Click");
 });
 
+test("stale controls in helpers are located against the current UI without touching user files", () => {
+  const { root, write } = fixture();
+  write("src/Main.ts", `import { MainForm } from "./generated/Main.generated";
+export default class Main extends MainForm {
+  title = "";
+  override async btnRun_Click() {}
+}`);
+  mkdirSync(join(root, "src/helpers"));
+  const helper = `import { form as ui, events } from "../generated/Main.generated";
+import type Main from "../Main";
+export function update(window: Main, key: string) {
+  ui.btnRun;
+  events["btnRun"];
+  window.btnRun;
+  window.title;
+  window.close();
+  ui[key];
+}
+function unrelated(ui: any) { return ui.btnRun; }`;
+  write("src/helpers/update.ts", helper);
+  expect(inspectProject(root).warnings).toEqual([]);
+  prepareRename(root, "btnRun", "start").commit(true);
+  const file = join(root, "src/helpers/update.ts");
+  expect(inspectProject(root).warnings.map(w => w.at)).toEqual([
+    { file, line: 3, column: 5 }, { file, line: 4, column: 9 }, { file, line: 5, column: 9 },
+  ]);
+  expect(() => validate(root)).toThrow(/update.ts:4:6: Unknown member Main.btnRun/);
+  expect(prepareRun(root).warnings).toHaveLength(3);
+  expect(readFileSync(file, "utf8")).toBe(helper);
+  write("src/helpers/update.ts", helper.replaceAll("btnRun", "start"));
+  expect(validate(root).form).toBe("Main");
+});
+
 test("missing and orphan events are isolated without editing the author files", () => {
   const { root, write, events } = fixture();
   const file = (name:string) => readFileSync(join(root,name),"utf8");
@@ -111,7 +144,7 @@ test("missing and orphan events are isolated without editing the author files", 
   data.bindings.push({ widget:"gone", signal:"clicked(bool)", handler:"Main.gone_Click" });
   const before = JSON.stringify(data);
   write("Main.events.json", before);
-  expect(() => validate(root)).toThrow(/Orphan binding.*\nMissing handler/);
+  expect(() => validate(root)).toThrow(/Orphan binding.*\n.*Missing handler/);
   expect(prepareRun(root).project.bindings).toHaveLength(0);
   expect(file("Main.events.json")).toBe(before);
   expect(file("src/Main.ts")).toBe("");
