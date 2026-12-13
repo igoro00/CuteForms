@@ -2,9 +2,32 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "no
 import { basename, join, resolve } from "node:path";
 import { entrySource } from "../../backends/bun/adapter/index.ts";
 import { mainSource } from "../../backends/bun/codegen/classes.ts";
-import { generate } from "../core/index.ts";
+import { generate, generateForm, readProject } from "../core/index.ts";
+import { checkFormName } from "../core/project.ts";
+import { formSource } from "../../backends/bun/codegen/classes.ts";
+import { readFileSync, renameSync } from "node:fs";
 
-function form(name: string, empty: boolean): string {
+/** Add an empty form: forms/NAME.ui, its events, src/NAME.ts and a manifest entry. */
+export function createForm(dir: string, name: string) {
+  checkFormName(name);
+  const project = readProject(dir);
+  if (project.forms.some(f => f.toLowerCase() === name.toLowerCase())) throw Error("Form " + name + " already exists");
+  const { root } = project;
+  const file = (path: string, content: string) => writeFileSync(join(root, path), content, { flag: "wx" });
+  mkdirSync(join(root, "forms"), { recursive: true });
+  file(`forms/${name}.ui`, form(name, true, name, [400, 300]));
+  file(`forms/${name}.events.json`, JSON.stringify({ schemaVersion: 1, form: name + ".ui", bindings: [] }, null, 2) + "\n");
+  file(`src/${name}.ts`, formSource(name));
+  const manifest = join(root, "cuteforms.json");
+  const data = JSON.parse(readFileSync(manifest, "utf8"));
+  data.forms[name] = { ui: `forms/${name}.ui`, events: `forms/${name}.events.json` };
+  writeFileSync(manifest + ".tmp", JSON.stringify(data, null, 2) + "\n", { flag: "wx" });
+  renameSync(manifest + ".tmp", manifest);
+  generateForm(root, name);
+  return { form: name, ui: join(root, `forms/${name}.ui`), source: join(root, `src/${name}.ts`) };
+}
+
+function form(name: string, empty: boolean, className = "Main", size = [640, 480]): string {
   const button = empty ? "" : `
   <widget class="QPushButton" name="btnRun">
    <property name="geometry">
@@ -14,10 +37,10 @@ function form(name: string, empty: boolean): string {
   </widget>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>Main</class>
- <widget class="QWidget" name="Main">
+ <class>${className}</class>
+ <widget class="QWidget" name="${className}">
   <property name="geometry">
-   <rect><x>0</x><y>0</y><width>640</width><height>480</height></rect>
+   <rect><x>0</x><y>0</y><width>${size[0]}</width><height>${size[1]}</height></rect>
   </property>
   <property name="windowTitle"><string>${name}</string></property>${button}
  </widget>

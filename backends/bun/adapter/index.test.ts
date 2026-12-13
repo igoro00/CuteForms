@@ -65,11 +65,11 @@ test("reopening a bound handler after checkout restores types for the current fo
   const user = read("src/Main.ts").replace("  \n}", "  await form.btnRun.setText('ready');\n}");
   write("src/Main.ts", user);
   const events = read("Main.events.json");
-  const registry = read("src/generated/registry.ts");
+  const registry = read("src/generated/Main.registry.ts");
   rmSync(join(root, "src/generated"), { recursive: true });
 
   expect(ensureHandler(root, "btnRun")).toEqual({ ...first, created: false });
-  expect(read("src/generated/registry.ts")).toBe(registry);
+  expect(read("src/generated/Main.registry.ts")).toBe(registry);
   expect(read("src/generated/runtime.ts")).toContain("export function control");
   write("Main.ui", read("Main.ui").replace('name="label"', 'name="status"'));
   expect(ensureHandler(root, "btnRun").created).toBe(false);
@@ -86,7 +86,7 @@ test("draft form types follow the live document independently of unfinished user
   const saved = read("Main.ui");
   const types = read(facade);
   const events = read("Main.events.json");
-  const routes = read("src/generated/registry.ts");
+  const routes = read("src/generated/Main.registry.ts");
   const unfinished = read("src/Main.ts") + "const temporary = (";
   write("src/Main.ts", unfinished);
   const draft = saved.replace('name="label"', 'name="status"');
@@ -101,7 +101,7 @@ test("draft form types follow the live document independently of unfinished user
   expect(read("Main.ui")).toBe(saved);
   expect(read("Main.events.json")).toBe(events);
   expect(read("src/Main.ts")).toBe(unfinished);
-  expect(read("src/generated/registry.ts")).toBe(routes);
+  expect(read("src/generated/Main.registry.ts")).toBe(routes);
   syncFormTypes(root, ui);
   expect(read(facade)).toBe(types);
   write(facade, "// handwritten");
@@ -113,7 +113,7 @@ test("renaming a callback preserves its route, body and navigation; ambiguous ex
   const { root, read, write } = fixture();
   ensureHandler(root, "btnRun");
   const events = read("Main.events.json");
-  const registry = read("src/generated/registry.ts");
+  const registry = read("src/generated/Main.registry.ts");
   const renamed = read("src/Main.ts").replace("onBtnRunClick", "calculateTotal")
     .replace("  \n}", "  await form.btnRun.setText('ok');\n}");
   write("src/Main.ts", renamed);
@@ -122,7 +122,7 @@ test("renaming a callback preserves its route, body and navigation; ambiguous ex
   expect(renamed.split("\n")[location.line].slice(location.column)).toStartWith("await ");
   expect(read("src/Main.ts")).toBe(renamed);
   expect(read("Main.events.json")).toBe(events);
-  expect(read("src/generated/registry.ts")).toBe(registry);
+  expect(read("src/generated/Main.registry.ts")).toBe(registry);
   write("src/Main.ts", renamed + "\nexport { form as event_1 };\n");
   expect(() => validate(root)).toThrow(/Duplicate export/);
 });
@@ -145,7 +145,7 @@ test("class forms: override stubs, typed decorators, conflicts and this-referenc
   generate(root);
   const bindings = JSON.parse(read("Main.events.json")).bindings;
   expect(bindings.map((b: { widget: string }) => b.widget)).toEqual(["btnRun", "input"]);
-  expect(read("src/generated/registry.ts")).toContain('handlers["filterRows"].bind(handlers)');
+  expect(read("src/generated/Main.registry.ts")).toContain('handlers["filterRows"].bind(handlers)');
   const source = read("src/Main.ts");
   expect(ensureHandler(root, "input").created).toBe(false);
   expect(read("src/Main.ts")).toBe(source);
@@ -187,7 +187,7 @@ test("class forms: override stubs, typed decorators, conflicts and this-referenc
   expect(moved).not.toContain("btnRun");
   expect(validate(root).bindings.map(b => b.handler)).toEqual(["Main.start_Click", "Main.query_TextChanged"]);
   expect(read("src/generated/Main.generated.ts")).toContain("protected async start_Click(");
-  expect(read("src/generated/registry.ts")).toContain('handlers["start_Click"]');
+  expect(read("src/generated/Main.registry.ts")).toContain('handlers["start_Click"]');
 });
 
 test("combo box, spin box and progress bar get typed members and handlers", () => {
@@ -232,7 +232,7 @@ test("failed generation preflight leaves source and bindings untouched", () => {
   generate(root);
   const source = read("src/Main.ts");
   const events = read("Main.events.json");
-  write("src/generated/registry.ts", "my own file");
+  write("src/generated/Main.registry.ts", "my own file");
   expect(() => ensureHandler(root, "btnRun")).toThrow(/unmarked/);
   expect(read("src/Main.ts")).toBe(source);
   expect(read("Main.events.json")).toBe(events);

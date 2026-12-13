@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { disconnectHandler, ensureHandler, generate, prepareRename, validate } from "../core/index.ts";
-import { createProject } from "./project.ts";
+import { createForm, createProject } from "./project.ts";
 import { adapter } from "../../backends/bun/adapter/index.ts";
 import { build, doctor, launch } from "./linux.ts";
 
@@ -11,13 +11,14 @@ const usage = `CuteForms for Linux x64
   qtf doctor
   qtf backends list
   qtf validate
-  qtf handler ensure Main WIDGET [SIGNAL]
-  qtf handler restore Main WIDGET [SIGNAL]
-  qtf handler disconnect Main WIDGET [SIGNAL]
-  qtf widget rename Main OLD NEW [--update-references]
-  qtf widget reconnect Main OLD NEW [--update-references]
+  qtf form add NAME
+  qtf handler ensure FORM WIDGET [SIGNAL]
+  qtf handler restore FORM WIDGET [SIGNAL]
+  qtf handler disconnect FORM WIDGET [SIGNAL]
+  qtf widget rename FORM OLD NEW [--update-references]
+  qtf widget reconnect FORM OLD NEW [--update-references]
   qtf generate
-  qtf preview Main
+  qtf preview FORM
   qtf run
   qtf build
   qtf publish --target linux-x64 [--archive]
@@ -43,16 +44,19 @@ function main(args: string[]) {
       createProject(arg, { empty: values.empty });
       return { path: resolve(arg) };
     case "handler":
-      if (form !== "Main" || !widget || positionals.length > 5) break;
-      if (arg === "disconnect") return disconnectHandler(root, widget, signal);
-      if (arg === "ensure" || arg === "restore") return ensureHandler(root, widget, signal, arg === "restore");
+      if (!form || !widget || positionals.length > 5) break;
+      if (arg === "disconnect") return disconnectHandler(root, widget, signal, undefined, form);
+      if (arg === "ensure" || arg === "restore") return ensureHandler(root, widget, signal, arg === "restore", form);
       break;
     case "widget": {
-      if ((arg !== "rename" && arg !== "reconnect") || form !== "Main" || !widget || !signal || positionals.length !== 5) break;
-      const rename = prepareRename(root, widget, signal, arg === "reconnect");
+      if ((arg !== "rename" && arg !== "reconnect") || !form || !widget || !signal || positionals.length !== 5) break;
+      const rename = prepareRename(root, widget, signal, arg === "reconnect", form);
       rename.commit(values["update-references"]);
       return { widget: signal, references: rename.references };
     }
+    case "form":
+      if (arg === "add" && form && !widget) return createForm(root, form);
+      break;
     case "backends":
       // One built-in adapter for now; the manifest's "backend" field selects it.
       if (arg === "list" && !form) return { backends: [{ id: adapter.id, name: "Bun (TypeScript)", builtIn: true }] };
@@ -68,8 +72,8 @@ function main(args: string[]) {
       generate(root);
       return {};
     case "preview":
-      if (arg !== "Main" || form) break;
-      return launch(root, "preview");
+      if (!arg || form) break;
+      return launch(root, "preview", arg);
     case "run":
       if (!arg) return launch(root, "run");
       break;

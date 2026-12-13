@@ -16,6 +16,10 @@ export type CodeIssue = { message: string; at: SourceLocation };
 export type Project = {
   root: string;
   name: string;
+  /** The form this view covers, e.g. "Main". User code lives in src/<form>.ts. */
+  form: string;
+  forms: string[];
+  startupForm: string;
   entrypoint: string;
   ui: string;
   events: string;
@@ -77,7 +81,14 @@ function keys(value: unknown, fields: string[], context: string) {
 
 // Structural errors are always fatal. Keep broken links intact for inspection
 // and explicit repair, even when the corresponding widget no longer exists.
-export function readProject(dir: string, draft?: { file: string; xml: string }): Project {
+/** Valid form names: identifiers that do not collide with project files. */
+export function checkFormName(name: unknown): asserts name is string {
+  check(typeof name === "string" && /^[A-Za-z_]\w*$/.test(name) && name !== "__proto__" &&
+    !["start", "generated", "runtime", "registry"].includes(name.toLowerCase()), "Invalid form name " + String(name));
+}
+
+// Without `form`, a draft selects the form it belongs to; otherwise the startup form.
+export function readProject(dir: string, draft?: { file: string; xml: string }, form?: string): Project {
   const root = realpathSync(dir);
   const current = lstatSync(join(root, "cuteforms.json"), { throwIfNoEntry: false });
   const legacy = lstatSync(join(root, "qtforms.json"), { throwIfNoEntry: false });
@@ -89,15 +100,24 @@ export function readProject(dir: string, draft?: { file: string; xml: string }):
   check(typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name), "Invalid project name");
   check(typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version), "Invalid project version");
   check(backend === "bun", "Expected Bun backend");
-  check(startupForm === "Main", "Expected startupForm Main");
-  keys(forms, ["Main"], "forms");
-  keys(forms.Main, ["ui", "events"], "forms.Main");
+  check(forms && typeof forms === "object" && !Array.isArray(forms) && Object.keys(forms).length, "Expected forms");
+  const names = Object.keys(forms);
+  check(new Set(names.map(n => n.toLowerCase())).size === names.length, "Form names differ only in case");
   const entrypoint = safePath(root, manifest.entrypoint);
-  const ui = safePath(root, forms.Main.ui);
-  const events = safePath(root, forms.Main.events);
-  check(basename(ui) === "Main.ui" && basename(events) === "Main.events.json", "Expected Main.ui and Main.events.json");
-  check(entrypoint !== ui && entrypoint !== events, "Invalid backend entrypoint");
-  safePath(root, "src/Main.ts");
+  const paths: Record<string, { ui: string; events: string }> = {};
+  for (const n of names) {
+    checkFormName(n);
+    keys(forms[n], ["ui", "events"], "forms." + n);
+    const ui = safePath(root, forms[n].ui), events = safePath(root, forms[n].events);
+    check(basename(ui) === n + ".ui" && basename(events) === n + ".events.json", `Expected ${n}.ui and ${n}.events.json`);
+    check(entrypoint !== ui && entrypoint !== events, "Invalid backend entrypoint");
+    paths[n] = { ui, events };
+  }
+  check(names.includes(startupForm), "startupForm must name one of the forms");
+  form ??= names.find(n => paths[n].ui === draft?.file) ?? startupForm;
+  check(names.includes(form!), "Unknown form " + form);
+  const { ui, events } = paths[form!];
+  safePath(root, `src/${form}.ts`);
   safePath(root, "dist", true);
   const generated = safePath(root, "src/generated", true);
   if (lstatSync(generated, { throwIfNoEntry: false })) {
@@ -128,7 +148,7 @@ export function readProject(dir: string, draft?: { file: string; xml: string }):
     check(!seen.has(widget + "/" + signal), "Duplicate binding for " + widget);
     seen.add(widget + "/" + signal);
   }
-  return { root, name, entrypoint, ui, events, widgets, bindings: document.bindings };
+  return { root, name, form: form!, forms: names, startupForm, entrypoint, ui, events, widgets, bindings: document.bindings };
 }
 
 export function bindingIssues(project: Project): BindingIssue[] {
@@ -140,7 +160,7 @@ export function bindingIssues(project: Project): BindingIssue[] {
     if (!target) issues.push({ binding, kind: "orphan",
       message: `Orphan binding for ${widget} → ${handler}. Restore the widget, reconnect or disconnect this event.` });
     else if (signal !== registry[target.className]?.signal) issues.push({ binding, kind: "signal",
-      message: `Unsupported signal ${signal} on ${widget}. Fix the signal in Main.events.json or disconnect it.` });
+      message: `Unsupported signal ${signal} on ${widget}. Fix the signal in ${basename(project.events)} or disconnect it.` });
   }
   return issues;
 }

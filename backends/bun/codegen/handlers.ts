@@ -1,9 +1,11 @@
 import ts from "typescript";
 import type { Binding, BindingIssue, Project } from "../../../packages/core/index.ts";
 import { registry } from "../../../packages/ui-xml/index.ts";
-import { appendOverride, candidates, defaultHandler, formClass } from "./classes.ts";
+import { basename } from "node:path";
+import { appendOverride, candidates, defaultHandler, formClass, methodOf } from "./classes.ts";
 
 export function parse(file: string, text: string) {
+  const form = basename(file, ".ts");
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const options = { noResolve: true, noLib: true, types: [] };
   const host = ts.createCompilerHost(options);
@@ -16,7 +18,7 @@ export function parse(file: string, text: string) {
   const functions = new Map<string, ts.FunctionDeclaration | ts.FunctionExpression>();
   const exports = new Set<string>();
   function record(name: string, fn?: ts.FunctionDeclaration | ts.FunctionExpression) {
-    if (exports.has(name)) throw Error("Duplicate export in src/Main.ts: " + name);
+    if (exports.has(name)) throw Error(`Duplicate export in src/${form}.ts: ` + name);
     exports.add(name);
     if (fn?.body) functions.set(name, fn);
   }
@@ -45,19 +47,19 @@ export function parse(file: string, text: string) {
       }
     }
   }
-  return { source, names, functions, program, model: formClass(source) };
+  return { source, names, functions, program, model: formClass(source, form) };
 }
 
 export function resolveHandler(parsed: ReturnType<typeof parse>, binding: Binding) {
   if (parsed.model) return candidates(parsed.model, binding)[0];
-  return parsed.functions.get(binding.handler.slice(5));
+  return parsed.functions.get(methodOf(binding.handler));
 }
 
 export function handlerIssues(project: Project, parsed: ReturnType<typeof parse>): BindingIssue[] {
   const issues: BindingIssue[] = [];
   for (const binding of project.bindings) {
     const { widget, handler } = binding;
-    const name = /^Main\.([A-Za-z_][A-Za-z_0-9]*)$/.exec(handler)?.[1];
+    const name = handler.startsWith(project.form + ".") && /^[A-Za-z_]\w*$/.test(methodOf(handler)) ? methodOf(handler) : undefined;
     const fn = name && resolveHandler(parsed,binding);
     if (parsed.model && candidates(parsed.model,binding).length > 1) {
       issues.push({binding,kind:"conflict",
@@ -66,7 +68,7 @@ export function handlerIssues(project: Project, parsed: ReturnType<typeof parse>
     }
     if (!fn) {
       issues.push({ binding, kind: "missing",
-        message: `Missing handler ${handler} for ${widget}. Restore it in src/Main.ts or disconnect this event.` });
+        message: `Missing handler ${handler} for ${widget}. Restore it in src/${project.form}.ts or disconnect this event.` });
       continue;
     }
     const params = metadata(project, widget).params;
@@ -74,7 +76,7 @@ export function handlerIssues(project: Project, parsed: ReturnType<typeof parse>
         fn.parameters.some((p, i) => p.dotDotDotToken || !p.type ||
           p.type.getText() !== params[i].split(": ")[1]))
       issues.push({ binding, kind: "signature",
-        message: `Invalid signature for ${handler} on ${widget}. Expected (${params.join(", ")}) in src/Main.ts.` });
+        message: `Invalid signature for ${handler} on ${widget}. Expected (${params.join(", ")}) in src/${project.form}.ts.` });
   }
   return issues;
 }
@@ -89,15 +91,16 @@ export function renameReferences(file: string, before: string, oldName: string, 
   const methods = new Map<string, string>();
   for (const b of model ? bindings.filter(b => b.widget === oldName) : []) {
     const from = defaultHandler(oldName, b.signal), to = defaultHandler(newName, b.signal);
-    if (b.handler !== "Main." + from || model!.members.has(to) || bindings.some(o => o.handler === "Main." + to)) continue;
-    handlers[b.handler] = "Main." + to;
+    const prefix = b.handler.slice(0, b.handler.indexOf(".") + 1);
+    if (b.handler !== prefix + from || model!.members.has(to) || bindings.some(o => o.handler === prefix + to)) continue;
+    handlers[b.handler] = prefix + to;
     if (model!.overrides.has(from)) methods.set(from, to);
   }
   const checker = program.getTypeChecker();
   const forms = new Set<ts.Symbol>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
-        || !/^\.\/generated\/Main\.generated(?:\.ts)?$/.test(statement.moduleSpecifier.text)) continue;
+        || statement.moduleSpecifier.text.replace(/\.ts$/, "") !== `./generated/${basename(file, ".ts")}.generated`) continue;
     const imports = statement.importClause?.namedBindings;
     if (!imports || !ts.isNamedImports(imports)) continue;
     for (const item of imports.elements) {
@@ -155,18 +158,19 @@ export function append(project: Project, widget: string, signal: string, parsed:
   const oldName = defaultHandler(widget, signal);
   const base = "on" + widget[0].toUpperCase() + widget.slice(1) + oldName.slice(widget.length + 1);
   const reserved = new Set(project.bindings.map(b => b.handler));
-  if (restore !== undefined && (!/^Main\.[A-Za-z_]\w*$/.test(restore) || parsed.names.has(restore.slice(5))))
+  const prefix = project.form + ".";
+  if (restore !== undefined && (!restore.startsWith(prefix) || !/^[A-Za-z_]\w*$/.test(methodOf(restore)) || parsed.names.has(methodOf(restore))))
     throw Error(`Cannot recreate ${restore} safely. Check for an existing declaration or fix the binding.`);
   if (!restore) {
     for (const [id, fn] of parsed.functions) {
-      if (!reserved.has("Main." + id) && (id === oldName || fn.name?.text === base))
+      if (!reserved.has(prefix + id) && (id === oldName || fn.name?.text === base))
         throw Error("Unbound export " + id + " already exists. Restore its event binding or rename the function.");
     }
   }
   // Keep the entire callback in one declaration. Renaming the function
   // expression never changes its export; deleting it leaves no dangling alias.
-  let id = restore?.slice(5) ?? "event_1";
-  for (let n = 2; !restore && (parsed.names.has(id) || reserved.has("Main." + id)); n++) id = "event_" + n;
+  let id = restore ? methodOf(restore) : "event_1";
+  for (let n = 2; !restore && (parsed.names.has(id) || reserved.has(prefix + id)); n++) id = "event_" + n;
   const legacy = !/^event_[1-9]\d*$/.test(id);
   let name = base;
   for (let n = 2; parsed.names.has(name); n++) name = base + n;
@@ -176,7 +180,7 @@ export function append(project: Project, widget: string, signal: string, parsed:
     "", "", declaration + "(" + meta.params.join(", ") + "): Promise<void> {",
     "  ", legacy ? "}" : "};", "",
   ].join(nl);
-  return { text, binding: { widget, signal, handler: "Main." + id } };
+  return { text, binding: { widget, signal, handler: prefix + id } };
 }
 
 export function cursor(parsed: ReturnType<typeof parse>, binding: Binding) {

@@ -251,6 +251,22 @@ exports.run=async function() {
   await mouse("complex");
   assert(await complexDoc.save());
   assert.equal(readFileSync(extra.fsPath,"utf8"),complex.replace("<x>12</x>","<x>20</x>"));
+  // Add Form: a second form with its own class file, events and handler.
+  await cmd("workbench.action.closeAllEditors");
+  const mainSource=readFileSync(source.fsPath,"utf8");
+  await cmd("cuteforms.addForm","Settings");
+  await pause(500);
+  await mouse("secondForm");
+  const settingsSource=vscode.Uri.joinPath(root,"src/Settings.ts");
+  for(let i=0;i<50 && vscode.window.activeTextEditor?.document.fileName!==settingsSource.fsPath;i++) await pause(100);
+  assert.equal(vscode.window.activeTextEditor?.document.fileName,settingsSource.fsPath);
+  assert.match(vscode.window.activeTextEditor.document.getText(),/export default class Settings extends SettingsForm \{\n  override async pushButton1_Click\(checked: boolean\): Promise<void> \{/);
+  assert.deepEqual(JSON.parse(readFileSync(root.fsPath+"/forms/Settings.events.json","utf8")).bindings,
+    [{widget:"pushButton1",signal:"clicked(bool)",handler:"Settings.pushButton1_Click"}]);
+  assert.equal(readFileSync(source.fsPath,"utf8"),mainSource);
+  assert.match(readFileSync(root.fsPath+"/cuteforms.json","utf8"),/"Settings": \{\s*"ui": "forms\/Settings.ui"/);
+  await cmd("workbench.action.closeAllEditors");
+  console.log("Add Form: second form, double-click handler in src/Settings.ts passed");
   // A failing handler is reported in Problems at the user's line and in a
   // native dialog; the application keeps running and exits normally.
   writeFileSync(root.fsPath+"/src/start.ts",'import { start } from "./generated/runtime";\nawait start(() => import("./generated/registry"));\n');

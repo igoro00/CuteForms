@@ -2,29 +2,33 @@ import ts from "typescript";
 import type { Binding, Project } from "../../../packages/core/project.ts";
 import { registry } from "../../../packages/ui-xml/index.ts";
 
-export const mainSource = `import { MainForm } from "./generated/Main.generated";
+export const formSource = (form: string) => `import { ${form}Form } from "./generated/${form}.generated";
 
-export default class Main extends MainForm {
+export default class ${form} extends ${form}Form {
 }
 `;
+export const mainSource = formSource("Main");
+
+/** "Main.btnRun_Click" -> "btnRun_Click" */
+export const methodOf = (handler: string) => handler.slice(handler.indexOf(".") + 1);
 
 const lifecycle = ["onLoad", "onShown", "onClosing", "onClosed", "onResize"];
 const reserved = new Set([...lifecycle, "dialog", "quit", "close", "runProcess", "constructor"]);
 const has = (node: ts.HasModifiers, kind: ts.SyntaxKind) =>
   ts.getModifiers(node)?.some(m => m.kind === kind);
 
-export function formClass(source: ts.SourceFile) {
+export function formClass(source: ts.SourceFile, form: string) {
   const bases = new Set<string>();
   const events = new Set<string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
-        || !/^\.\/generated\/Main\.generated(?:\.ts)?$/.test(statement.moduleSpecifier.text)) continue;
+        || statement.moduleSpecifier.text.replace(/\.ts$/, "") !== `./generated/${form}.generated`) continue;
     const imports = statement.importClause?.namedBindings;
     if (!imports || !ts.isNamedImports(imports) || statement.importClause?.isTypeOnly) continue;
     for (const item of imports.elements) {
       if (item.isTypeOnly) continue;
       const imported = (item.propertyName ?? item.name).text;
-      if (imported === "MainForm") bases.add(item.name.text);
+      if (imported === form + "Form") bases.add(item.name.text);
       if (imported === "events") events.add(item.name.text);
     }
   }
@@ -32,7 +36,7 @@ export function formClass(source: ts.SourceFile) {
     ts.isClassDeclaration(s) && !!has(s, ts.SyntaxKind.DefaultKeyword));
   const base = node?.heritageClauses?.find(h => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
   if (!node || !base || !ts.isIdentifier(base) || !bases.has(base.text)) {
-    if (bases.size) throw Error("Expected export default class Main extends MainForm in src/Main.ts");
+    if (bases.size) throw Error(`Expected export default class ${form} extends ${form}Form in src/${form}.ts`);
     return;
   }
   const members = new Set<string>();
@@ -40,7 +44,7 @@ export function formClass(source: ts.SourceFile) {
   const decorated: {widget: string; event: string; method: ts.MethodDeclaration}[] = [];
   for (const member of node.members) {
     if (ts.isConstructorDeclaration(member) && member.parameters.some(p => !p.questionToken && !p.initializer && !p.dotDotDotToken))
-      throw Error("Main must be constructible without arguments. Initialize state in onLoad().");
+      throw Error(form + " must be constructible without arguments. Initialize state in onLoad().");
     if (!member.name || !ts.canHaveModifiers(member)) continue;
     const isStatic = has(member, ts.SyntaxKind.StaticKeyword);
     const name = member.name.getText(source);
@@ -74,10 +78,10 @@ export function defaultHandler(widget: string, signal: string) {
 
 export function methodName(project: Project, widget: string, signal: string) {
   const existing = project.bindings.find(b => b.widget === widget && b.signal === signal);
-  if (existing) return existing.handler.slice(5);
+  if (existing) return methodOf(existing.handler);
   const base = defaultHandler(widget, signal);
   let name = base;
-  for (let n = 2; project.bindings.some(b => b.handler === "Main." + name) ||
+  for (let n = 2; project.bindings.some(b => b.handler === project.form + "." + name) ||
        project.widgets.some(w => w.name === name); n++) name = base + n;
   return name;
 }
@@ -85,7 +89,7 @@ export function methodName(project: Project, widget: string, signal: string) {
 export function candidates(model: FormClass, binding: Binding) {
   const methods = model.decorated.filter(d => d.widget === binding.widget &&
     d.event === binding.signal.split("(")[0]).map(d => d.method);
-  const override = model.overrides.get(binding.handler.slice(5));
+  const override = model.overrides.get(methodOf(binding.handler));
   if (override) methods.push(override);
   return methods;
 }
@@ -104,7 +108,7 @@ export function discover(project: Project, model: FormClass) {
     const signal = registry[w.className]?.signal;
     if (!signal || bindings.some(b => b.widget === w.name && b.signal === signal)) continue;
     const name = methodName(result, w.name, signal);
-    const binding = {widget:w.name, signal, handler:"Main." + name};
+    const binding = {widget:w.name, signal, handler:project.form + "." + name};
     if (candidates(model,binding).length) bindings.push(binding);
   }
   for (const { widget, event, method } of model.decorated) {
@@ -112,7 +116,7 @@ export function discover(project: Project, model: FormClass) {
       problems.push({node: method.name, message: `Unknown event ${widget}.${event}. Check the control name and signal.`});
   }
   for (const [name, method] of model.overrides) {
-    if (!lifecycle.includes(name) && !bindings.some(b => b.handler === "Main." + name))
+    if (!lifecycle.includes(name) && !bindings.some(b => b.handler === project.form + "." + name))
       problems.push({node: method.name, message: `Unknown override ${name}. Use @events.control.signal for a custom method name.`});
   }
   return {project: result, problems};
@@ -121,7 +125,7 @@ export function discover(project: Project, model: FormClass) {
 export function appendOverride(project: Project, widget: string, signal: string, model: FormClass, restore?: string) {
   const name = methodName(project, widget, signal);
   if (!/^[A-Za-z_]\w*$/.test(name) || reserved.has(name) || model.members.has(name) ||
-      (restore && restore !== "Main." + name))
+      (restore && restore !== project.form + "." + name))
     throw Error(`Cannot create override ${name} safely. Check for an existing declaration.`);
   const source = model.node.getSourceFile();
   const nl = source.text.includes("\r\n") ? "\r\n" : "\n";
@@ -130,7 +134,7 @@ export function appendOverride(project: Project, widget: string, signal: string,
   const before = source.text.slice(0,at);
   const stub = [`  override async ${name}(${params.join(", ")}): Promise<void> {`, "    ", "  }", ""].join(nl);
   const text = before + (before.endsWith("\n") && !model.node.members.length ? "" : nl) + stub + source.text.slice(at);
-  return {text, binding:{widget, signal, handler:"Main." + name}};
+  return {text, binding:{widget, signal, handler:project.form + "." + name}};
 }
 
 export function classSource(project: Project) {
@@ -148,7 +152,7 @@ export function classSource(project: Project) {
     decorators.push(`  [${key}]: { ${meta.signal.split("(")[0]}: EventMarker<[${meta.params.join(", ")}]> };`);
   }
   return `
-export class MainForm extends Form {
+export class ${project.form}Form extends Form {
 ${fields.join("\n")}
 ${methods.join("\n")}
 }

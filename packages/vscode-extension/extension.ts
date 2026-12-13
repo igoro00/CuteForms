@@ -2,9 +2,9 @@ import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
-import { createProject } from "../cli/project.ts";
+import { createForm, createProject } from "../cli/project.ts";
 import {
-  disconnectHandler, ensureHandler, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
+  disconnectHandler, ensureHandler, formOf, inspectProject, prepareRename, readProject, renameTouchesCode, syncFormTypes,
   type BindingIssue, type CodeIssue,
 } from "../core/index.ts";
 import { addWidget, deleteWidget, moveWidget, newWidget, parseUi, registry, updateWidget, updateWindow, type Widget } from "../ui-xml/index.ts";
@@ -82,10 +82,11 @@ async function launch(command: "run" | "preview" | "publish", selected?: Documen
   if (doc) await save(doc, doc.version);
   checkSaved(root);
   const project = readProject(root);
-  if (selected && project.ui !== file) throw Error("Open the startup form first.");
+  const form = formOf(root, file);
+  if (selected && !form) throw Error("This form is not listed in cuteforms.json.");
   const cli = process.env.QTF_CLI;
   if (cli && !isAbsolute(cli)) throw Error("Set QTF_CLI to an absolute executable path.");
-  const args = command === "preview" ? ["preview","Main"] : command === "publish" ? ["publish","--target","linux-x64"] : ["run"];
+  const args = command === "preview" ? ["preview",form ?? project.startupForm] : command === "publish" ? ["publish","--target","linux-x64"] : ["run"];
   if (!cli) args.unshift("--no-env-file","--config=/dev/null","--no-install",join(__dirname,"bin","qtf.mjs"));
   const task = new vscode.Task({type:"cuteforms",command}, vscode.TaskScope.Workspace,
     command, "CuteForms", new vscode.ProcessExecution(cli || "bun", args, {cwd:root}), ["$cuteforms"]);
@@ -112,6 +113,19 @@ async function create() {
   const root = join(parent[0].fsPath, name);
   createProject(root, {empty:true});
   await commands.executeCommand("vscode.openWith", Uri.file(join(root, "forms/Main.ui")), "cuteforms.designer");
+}
+
+/** Add a form to the project of the active file (or the first workspace folder). */
+async function addForm(name?: string) {
+  const uri = (window.tabGroups.activeTabGroup.activeTab?.input as {uri?:vscode.Uri})?.uri;
+  const root = projectRoot(uri?.fsPath ?? join(workspace.workspaceFolders?.[0]?.uri.fsPath ?? "", "cuteforms.json"));
+  if (!root) throw Error("Open your CuteForms project first.");
+  name ??= await window.showInputBox({prompt:"New form name", value:"Settings",
+    validateInput: v => /^[A-Za-z_]\w*$/.test(v) ? undefined : "Use letters, digits and underscores"});
+  if (!name) return;
+  checkSaved(root);
+  const created = createForm(root, name);
+  await commands.executeCommand("vscode.openWith", Uri.file(created.ui), "cuteforms.designer");
 }
 
 function page(webview: vscode.Webview, directory: vscode.Uri) {
@@ -148,14 +162,14 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
   const view = panel.webview;
   const root = projectRoot(doc.fileName);
   let selection: string | string[] | undefined;
+  // The project form this document is (Main, Settings, ...), if any.
+  const form = () => root ? formOf(root, doc.fileName) : undefined;
   // A deleted widget can still own an event. Do not silently attach its
   // callback to a new control when reusing an automatic name.
   function reservedNames(widgets: Widget[]) {
     const reserved = new Set(widgets.map(w=>w.name));
-    if (root) {
-      const project = readProject(root);
-      if (project.ui === doc.fileName) for (const binding of project.bindings) reserved.add(binding.widget);
-    }
+    const f = form();
+    if (root && f) for (const binding of readProject(root, undefined, f).bindings) reserved.add(binding.widget);
     return reserved;
   }
   function freshName(className: string, reserved: Set<string>) {
@@ -182,10 +196,8 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
       const xml = doc.getText();
       widgets = parseUi(xml);
       syncTypes(xml);
-      if (root && !doc.isDirty) {
-        const result = inspectProject(root);
-        if (result.project.ui === doc.fileName) ({ issues: problems, warnings } = result);
-      }
+      const f = root && !doc.isDirty ? form() : undefined;
+      if (f) ({ issues: problems, warnings } = inspectProject(root!, f));
     } catch (e) {
       issue = String(e);
     }
@@ -205,10 +217,10 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
     selection = undefined;
   }
   async function rename(root: string, from: string, to: string, reconnect: boolean, version: number) {
-    const plan = prepareRename(root, from, to, reconnect);
+    const plan = prepareRename(root, from, to, reconnect, form());
     if (plan.references) {
       const answer = await window.showQuickPick(["Update References", "Cancel"], {
-        title: `Rename ${from} to ${to} and update ${plan.references} reference(s) in src/Main.ts?`,
+        title: `Rename ${from} to ${to} and update ${plan.references} reference(s) in src/${form()}.ts?`,
       });
       if (answer !== "Update References") return refresh();
     }
@@ -234,7 +246,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
     refresh();
   }
   async function navigate(root: string, name: string, restore = false) {
-    const location = ensureHandler(root,name,undefined,restore);
+    const location = ensureHandler(root,name,undefined,restore,form());
     const cursor = new vscode.Position(location.line,location.column);
     const source = await generatedSource(location.file);
     refresh();
@@ -276,13 +288,13 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
         if (m.action === "repair") {
           if (!root || doc.isDirty) throw Error("Save the form before repairing events.");
           checkSaved(root);
-          const { project, issues } = inspectProject(root);
+          const { project, issues } = inspectProject(root, form());
           const problem = issues.find(({binding:b,kind}) => kind === m.kind && b.widget === m.binding?.widget
             && b.signal === m.binding?.signal && b.handler === m.binding?.handler);
           if (!problem || project.ui !== doc.fileName) throw Error("Binding changed. Review the refreshed form.");
           const { widget, signal, handler } = problem.binding;
           if (m.operation === "disconnect") {
-            disconnectHandler(root,widget,signal,handler);
+            disconnectHandler(root,widget,signal,handler,form());
             return refresh();
           }
           if (m.operation === "restore" && problem.kind === "missing") return await navigate(root,widget,true);
@@ -292,7 +304,7 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
             if (!targets.length) throw Error("Add an unbound widget with signal " + signal + " first.");
             const target = await window.showQuickPick(targets,{title:`Reconnect ${handler} from ${widget}`});
             if (!target) return;
-            if (doc.version !== m.version || doc.isDirty || !inspectProject(root).issues.some(i =>
+            if (doc.version !== m.version || doc.isDirty || !inspectProject(root, form()).issues.some(i =>
                 i.kind === "orphan" && i.binding.widget === widget && i.binding.handler === handler && i.binding.signal === signal))
               throw Error("Binding changed. Review the refreshed form.");
             return await rename(root,widget,target,true,m.version);
@@ -352,11 +364,11 @@ function resolve(doc:Document, panel:vscode.WebviewPanel, directory:vscode.Uri, 
         } else {
           if (!widget?.editable) throw Error("Select an editable widget first.");
           if (m.action === "handler" || m.action === "rename" && root && typeof m.value === "string" &&
-              readProject(root).ui === doc.fileName && renameTouchesCode(root,widget.name,m.value)) {
+              form() && renameTouchesCode(root,widget.name,m.value,form())) {
             if (!root) throw Error("Open a form within a CuteForms project.");
             await save(doc,m.version);
             checkSaved(root);
-            if (readProject(root).ui !== doc.fileName) throw Error("Open the startup form first.");
+            if (!form()) throw Error("This form is not listed in cuteforms.json.");
             if (m.action === "rename") {
               if (typeof m.value !== "string") throw Error("Invalid object name");
               return await rename(root,widget.name,m.value,false,m.version);
@@ -400,6 +412,7 @@ export function activate(context:vscode.ExtensionContext) {
       resolveCustomTextEditor(doc,panel){resolve(doc,panel,Uri.joinPath(context.extensionUri,"dist"),diagnostics);}
     }),
     commands.registerCommand("cuteforms.create",guarded(create)),
+    commands.registerCommand("cuteforms.addForm",(name?: string)=>guarded(()=>addForm(name))()),
     commands.registerCommand("cuteforms.run",guarded(()=>launch("run"))),
     commands.registerCommand("cuteforms.preview",guarded(()=>launch("preview"))),
     commands.registerCommand("cuteforms.publish",guarded(()=>launch("publish"))));

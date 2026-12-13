@@ -123,6 +123,11 @@ try{
    await page.keyboard.press("Control+a");await page.keyboard.insertText("Ogólne\nSieć & Co\nTrzecia");await page.keyboard.press("Control+Enter");
  }else if(process.argv[2].startsWith("notify:")){
    await page.locator(".notifications-toasts").getByRole("button",{name:process.argv[2].slice(7)}).click({timeout:10000});
+ }else if(process.argv[2]==="secondForm"){
+   await mouse.move(...await point("[data-tool=QPushButton]"));await mouse.down();
+   await mouse.move(...await point("#canvas",40,40),{steps:16});await mouse.up();
+   await delay(400);
+   await mouse.dblclick(...await point("[data-widget=pushButton1]"));
  }else if(process.argv[2]==="renameLabel"){
    await mouse.click(...await point("[data-widget=label1]"));
    await mouse.click(...await point("[name=name]"));

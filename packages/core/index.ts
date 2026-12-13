@@ -15,19 +15,33 @@ export function position(at?: SourceLocation) {
   return at ? `${at.file}:${at.line + 1}:${at.column + 1}: ` : "";
 }
 
-export function inspectProject(root: string) {
-  return adapter.inspect(readProject(root));
+/** Inspect one form (default: the startup form). */
+export function inspectProject(root: string, form?: string) {
+  return adapter.inspect(readProject(root, undefined, form));
 }
+
+/** The form whose .ui is `file`, if any. */
+export function formOf(root: string, file: string) {
+  return readProject(root).forms.find(f => readProject(root, undefined, f).ui === file);
+}
+
+const allForms = (root: string) => readProject(root).forms;
 
 // A designer draft can be ahead of the .ui on disk. Its typed form is useful
 // even while a callback is incomplete or an event needs repair.
 export function syncFormTypes(root: string, file: string, xml?: string): void {
-  const project = readProject(root, xml === undefined ? undefined : { file, xml });
-  if (project.ui === file) adapter.generateFormTypes(project);
+  const form = formOf(root, file);
+  if (form) adapter.generateFormTypes(readProject(root, xml === undefined ? undefined : { file, xml }, form));
 }
 
-export function ensureHandler(root: string, widget: string, signal?: string, restore = false) {
-  const project = readProject(root);
+/** Generate one form's files without requiring the whole project to be valid. */
+export function generateForm(root: string, form: string): void {
+  const { active, project } = adapter.inspect(readProject(root, undefined, form));
+  adapter.generate(active, [], project);
+}
+
+export function ensureHandler(root: string, widget: string, signal?: string, restore = false, form?: string) {
+  const project = readProject(root, undefined, form);
   const target = project.widgets.find(w => w.name === widget);
   if (!target) throw Error("Unknown widget " + widget);
   const signature = registry[target.className]?.signal;
@@ -37,24 +51,33 @@ export function ensureHandler(root: string, widget: string, signal?: string, res
   return adapter.ensureHandler(project, widget, signature, restore);
 }
 
+/** Strict check of every form; returns the startup form. */
 export function validate(root: string) {
-  const { project, issues, warnings } = inspectProject(root);
-  strict(issues, warnings);
-  return project;
+  const checked = allForms(root).map(form => inspectProject(root, form));
+  strict(...checked.flatMap(c => [c.issues, c.warnings]));
+  return checked.find(c => c.project.form === c.project.startupForm)!.project;
 }
 
+/** Development run: generate every form with only its working events. */
 export function prepareRun(root: string) {
-  const saved = readProject(root);
-  const { project, active, issues, warnings } = adapter.inspect(saved);
-  adapter.generate(active, issues.length ? [] : [eventsEdit(saved, project.bindings)], project);
-  return { project: active, issues, warnings };
+  const runs = allForms(root).map(form => {
+    const saved = readProject(root, undefined, form);
+    const { project, active, issues, warnings } = adapter.inspect(saved);
+    adapter.generate(active, issues.length ? [] : [eventsEdit(saved, project.bindings)], project);
+    return { project: active, issues, warnings };
+  });
+  const startup = runs.find(r => r.project.form === r.project.startupForm)!;
+  return { project: startup.project, forms: runs.map(r => r.project),
+    issues: runs.flatMap(r => r.issues), warnings: runs.flatMap(r => r.warnings) };
 }
 
 export function generate(root: string): void {
-  const saved = readProject(root);
-  const {project, issues, warnings} = adapter.inspect(saved);
-  strict(issues, warnings);
-  adapter.generate(project, [eventsEdit(saved,project.bindings)]);
+  const forms = allForms(root).map(form => {
+    const saved = readProject(root, undefined, form);
+    return { saved, ...adapter.inspect(saved) };
+  });
+  strict(...forms.flatMap(f => [f.issues, f.warnings]));
+  for (const { saved, project } of forms) adapter.generate(project, [eventsEdit(saved, project.bindings)]);
 }
 
 function eventsEdit(project: Project, bindings: Binding[]) {
@@ -67,23 +90,23 @@ function eventsEdit(project: Project, bindings: Binding[]) {
   return { path: project.events, before, after };
 }
 
-export function disconnectHandler(root: string, widget: string, signal?: string, expectedHandler?: string) {
-  const project = readProject(root);
+export function disconnectHandler(root: string, widget: string, signal?: string, expectedHandler?: string, form?: string) {
+  const project = readProject(root, undefined, form);
   const matches = project.bindings.filter(b => b.widget === widget && (signal === undefined || b.signal === signal));
   if (matches.length !== 1 || (expectedHandler !== undefined && matches[0].handler !== expectedHandler))
-    throw Error("Expected one matching binding. Check Main.events.json and specify the full signal.");
+    throw Error(`Expected one matching binding. Check ${project.form}.events.json and specify the full signal.`);
   const bindings = project.bindings.filter(b => b !== matches[0]);
   const result = adapter.inspect({ ...project, bindings });
   if (result.project.bindings.some(b=>b.widget===widget && b.signal===matches[0].signal))
-    throw Error("Remove the override or decorator in src/Main.ts before disconnecting this event.");
+    throw Error(`Remove the override or decorator in src/${project.form}.ts before disconnecting this event.`);
   adapter.generate(result.active, [eventsEdit(project, bindings)], result.project);
   return { disconnected: matches[0] };
 }
 
 // Keep the logical handler ID stable. Stage the UI and binding alongside the
 // regenerated facade/registry, so on-disk failures use the same rollback path.
-export function prepareRename(root: string, oldName: string, newName: string, reconnect = false) {
-  const saved = readProject(root);
+export function prepareRename(root: string, oldName: string, newName: string, reconnect = false, form?: string) {
+  const saved = readProject(root, undefined, form);
   const {project} = adapter.inspect(saved);
   const xml = readFileSync(project.ui, "utf8");
   const links = project.bindings.filter(b => b.widget === oldName);
@@ -108,9 +131,9 @@ export function prepareRename(root: string, oldName: string, newName: string, re
     // .ui file is never rewritten behind its back.
     commit(updateReferences = false, uiSaved = false) {
       if (source.count && !updateReferences)
-        throw Error(`${source.count} reference(s) in src/Main.ts. Use --update-references to rename them.`);
+        throw Error(`${source.count} reference(s) in src/${project.form}.ts. Use --update-references to rename them.`);
       // The confirmation may have been open while files changed externally.
-      const current = readProject(root);
+      const current = readProject(root, undefined, project.form);
       if (current.ui !== project.ui || current.events !== project.events ||
           readFileSync(project.ui, "utf8") !== (uiSaved ? after : xml) ||
           readFileSync(project.events, "utf8") !== events.before ||
@@ -125,9 +148,9 @@ export function prepareRename(root: string, oldName: string, newName: string, re
 
 // True when a rename must touch more than the form: an event binding or code
 // referring to the control. Otherwise it is an ordinary, undoable form edit.
-export function renameTouchesCode(root: string, oldName: string, newName: string) {
+export function renameTouchesCode(root: string, oldName: string, newName: string, form?: string) {
   try {
-    const { project } = adapter.inspect(readProject(root));
+    const { project } = adapter.inspect(readProject(root, undefined, form));
     return project.bindings.some(b => b.widget === oldName || b.widget === newName) ||
       adapter.renameReferences(project, oldName, newName).count > 0;
   } catch {
@@ -135,6 +158,6 @@ export function renameTouchesCode(root: string, oldName: string, newName: string
   }
 }
 
-export function renameWidget(root: string, oldName: string, newName: string): void {
-  prepareRename(root, oldName, newName).commit();
+export function renameWidget(root: string, oldName: string, newName: string, form?: string): void {
+  prepareRename(root, oldName, newName, false, form).commit();
 }

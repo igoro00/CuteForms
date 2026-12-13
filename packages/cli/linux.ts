@@ -79,9 +79,9 @@ function run(program: string, args: string[], cwd: string) {
   }
 }
 
-export function launch(root: string, command: "run" | "preview") {
+export function launch(root: string, command: "run" | "preview", form?: string) {
   if (command === "preview") {
-    const project = readProject(root);
+    const project = readProject(root, undefined, form);
     run(executable(preview), [project.ui], dirname(preview));
     return { project: project.name };
   }

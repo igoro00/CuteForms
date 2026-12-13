@@ -39,6 +39,11 @@
         "title": "Create Project"
       },
       {
+        "command": "cuteforms.addForm",
+        "category": "CuteForms",
+        "title": "Add Form"
+      },
+      {
         "command": "cuteforms.run",
         "category": "CuteForms",
         "title": "Run"

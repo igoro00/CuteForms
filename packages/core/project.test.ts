@@ -119,7 +119,7 @@ test("missing and orphan events are isolated without editing the author files", 
   expect(() => ensureHandler(root,"btnRun")).toThrow(/restore/);
   expect(ensureHandler(root,"btnRun",undefined,true).created).toBe(true);
   expect(file("Main.events.json")).toBe(before);
-  expect(file("src/generated/registry.ts")).not.toContain("gone");
+  expect(file("src/generated/Main.registry.ts")).not.toContain("gone");
   expect(() => ensureHandler(root,"btnRun",undefined,true)).toThrow();
   const saved = file("src/Main.ts");
   disconnectHandler(root,"gone");
